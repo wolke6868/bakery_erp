@@ -1,6 +1,7 @@
 {
-    "name": "bakery_erp",
-    "short_name": "bakery_erp",
+    "name": "Bakery ERP",
+    "short_name": "Bakery",
+    "lang": "vi",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

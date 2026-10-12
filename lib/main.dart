@@ -19,7 +19,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'bakery_erp',
-      theme: ThemeData(colorSchemeSeed: Colors.brown),
+      theme: ThemeData(colorSchemeSeed: Colors.brown, fontFamily: 'Inter'),
       home: spikeConfigured ? const SpikeGate() : const SpikeMissingConfigScreen(),
     );
   }

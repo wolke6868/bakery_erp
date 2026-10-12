@@ -17,7 +17,9 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
 - Flutter Web, dùng dạng PWA (Android Chrome + iPhone/iPad Safari "Thêm vào MH chính"). Giao diện ưu tiên điện thoại.
 - Supabase: Postgres, Auth (email + mật khẩu), RLS bật cho mọi bảng.
 - PowerSync: offline-first (dữ liệu lưu cục bộ, tự đồng bộ khi có mạng). Xung đột: bản ghi sau cùng thắng.
-- go_router (StatefulShellRoute.indexedStack), provider, intl (vi_VN, tiền VND), google_fonts (Inter).
+- go_router (StatefulShellRoute.indexedStack), provider, intl (vi_VN, tiền VND).
+- Font: Inter đóng gói sẵn trong assets/fonts/inter (có tiếng Việt), là font mặc định của theme. KHÔNG dùng package google_fonts (để chạy offline).
+- Build web: `dart run tool/build_web.dart` (build release không dùng CDN + sinh service worker sw.js để mở lại app khi mất mạng). Chạy thử: `dart run tool/serve_web.dart` → http://localhost:8080.
 - Kiến trúc feature-first: lib/core/..., lib/features/<tên>/{data, models, screens, widgets}.
 - Khóa chính dạng UUID tạo phía app (cần cho offline).
 - Mọi bảng nghiệp vụ có store_id. RLS: chỉ thành viên ĐÃ DUYỆT của cửa hàng mới đọc/ghi được.
