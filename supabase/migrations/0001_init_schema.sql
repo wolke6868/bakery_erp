@@ -11,6 +11,9 @@
 --   * Danh mục không xóa cứng (is_active). Danh mục đang dùng thì không xóa được.
 -- =============================================================================
 
+-- Chạy toàn bộ file trong 1 transaction: lỗi ở bất kỳ đâu thì không có gì được tạo.
+begin;
+
 create schema if not exists private;
 grant usage on schema private to authenticated;
 
@@ -715,3 +718,5 @@ grant execute on function public.request_join_store(text) to authenticated;
 -- Publication "powersync" của dự án đã được tạo bằng FOR ALL TABLES, nên mọi
 -- bảng mới (kể cả các bảng trong file này) tự động được gửi sang PowerSync.
 -- =============================================================================
+
+commit;
