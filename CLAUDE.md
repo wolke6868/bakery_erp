@@ -25,22 +25,45 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
 - Mọi bảng nghiệp vụ có store_id. RLS: chỉ thành viên ĐÃ DUYỆT của cửa hàng mới đọc/ghi được.
 - Mọi bảng có created_at, updated_at. Đơn hàng lưu người tạo (created_by).
 
+### 3.1 Quy ước database (chi tiết: docs/database.md, SQL: supabase/migrations/)
+- Mỗi bảng 1 khóa chính `id uuid` (default gen_random_uuid(), app tự tạo khi offline). Không dùng khóa chính ghép (PowerSync yêu cầu 1 cột id).
+- created_at, updated_at (trigger tự cập nhật updated_at).
+- MỌI bảng nghiệp vụ, kể cả bảng con, có store_id. Bảng con tham chiếu cha bằng khóa ngoại ghép (parent_id, store_id).
+- Trạng thái: text + CHECK (không dùng enum).
+- Tiền: bigint (VND). Số lượng nguyên liệu, hệ số quy đổi: numeric(12,3) trên server, CAST sang REAL trong Sync Streams.
+- Danh mục (khách, bánh, nguyên liệu, topping) không xóa cứng: cột is_active. Danh mục đang được dùng thì không xóa được.
+- Dòng đơn lưu "ảnh chụp" tên + giá lúc tạo đơn.
+- Xóa đơn/phiếu đi chợ/lượt nấu thì xóa theo dòng con (cascade).
+- Không lưu số tính được (tổng tiền đơn, trạng thái thanh toán, còn thiếu, cần mua, lời/lỗ): app tự tính.
+- RLS qua hàm private.is_approved_member(store_id). Tạo cửa hàng / xin tham gia chỉ qua RPC create_store, request_join_store (cần mạng).
+- Sync Streams (powersync/sync-streams.yaml): người dùng nhận dòng thành viên của mình + toàn bộ dữ liệu các cửa hàng đã được duyệt.
+- Publication "powersync" đã tạo FOR ALL TABLES: bảng mới tự được đồng bộ, không cần lệnh publication trong migration.
+
+### 3.2 Đồng bộ & lỗi (BẮT BUỘC)
+- Thay đổi bị server từ chối khi đồng bộ KHÔNG được bỏ qua im lặng: phải ghi vào bảng chỉ lưu trên máy (local-only) và hiện cảnh báo cho người dùng biết thay đổi nào bị từ chối và vì sao. (Làm ở bước kết nối app.)
+- Giao diện phải chặn trước các thao tác server chắc chắn từ chối (ví dụ xóa danh mục đang được dùng → gợi ý "Ngừng dùng").
+
 ## 4. Nghiệp vụ
 ### 4.1 Cửa hàng & người dùng
 - Mỗi người có tài khoản riêng. Một người có thể thuộc nhiều cửa hàng (chọn cửa hàng đang làm việc).
 - Người tạo cửa hàng là chủ quán. Cửa hàng có mã cửa hàng; nhân viên nhập mã để xin tham gia, chủ quán bấm duyệt.
 - Thành viên đã duyệt không bị giới hạn quyền.
+- Trạng thái thành viên: pending → approved / rejected; approved → removed (chủ quán cho nghỉ). Người bị removed mất quyền đọc/ghi và mất đồng bộ ngay. Người bị rejected/removed được nhập mã xin vào lại. Chủ quán không tự removed chính mình. Chuyển quyền chủ quán: chưa làm.
+- store_members lưu sẵn store_name lúc gửi yêu cầu để người đang chờ duyệt vẫn thấy tên cửa hàng.
 
 ### 4.2 Danh mục
 - Khách hàng: tên, SĐT, địa chỉ. Mọi đơn bắt buộc có khách.
-- Bánh: tên, giá bán, mô tả. Nguyên liệu: tên, đơn vị tính.
+- Bánh: tên, giá bán, mô tả. Nguyên liệu: tên, đơn vị gốc (dùng trong công thức: g, ml, quả…), đơn vị mua (kg, hộp…) và hệ số quy đổi (1 đơn vị mua = bao nhiêu đơn vị gốc). Phiếu đi chợ nhập theo đơn vị mua và lưu lại hệ số lúc mua.
 - Công thức (BOM): lượng nguyên liệu cho 1 bánh.
 - Topping: tên, giá cộng thêm, kèm lượng nguyên liệu tiêu hao (topping cũng có BOM).
 
 ### 4.3 Đơn hàng
 - Đơn gồm nhiều dòng bánh. Mỗi dòng: bánh gốc, số lượng, giá (sửa được cho bánh đặt riêng), ghi chú riêng, danh sách topping.
+- Đơn có ngày hẹn (không bắt buộc). Mã đơn DH-YYMMDD-XXX tạo trên máy (XXX ngẫu nhiên), server tự đổi nếu trùng.
 - Hình thức nhận: giao tận nơi / khách tới lấy. Địa chỉ giao lấy từ khách. Tên người giao (không bắt buộc). Không có phí ship.
 - Trạng thái đơn: Mới → Chờ giao → Đã giao; ngoài ra có Treo và Hủy. Đơn Treo vẫn sửa/xóa được (tiền cọc xử lý ngoài app).
+- "Đơn hợp lệ" = đơn KHÔNG ở trạng thái on_hold (Treo) hoặc cancelled (Hủy). Chỉ đơn hợp lệ được tính vào Cần mua, Còn thiếu, doanh thu, lời/lỗ.
+- Tiền topping của 1 dòng = giá topping × số phần × số bánh.
 - Đơn có thể gán Đợt ngay khi tạo, hoặc tạo trước rồi gom vào Đợt sau. Một đơn chỉ thuộc 1 Đợt.
 
 ### 4.4 Thanh toán
@@ -48,7 +71,7 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
 - Trạng thái thanh toán tự tính: Chưa trả / Đã cọc / Đã trả đủ.
 
 ### 4.5 Đợt bánh
-- Trạng thái: Lên đơn → Nấu bánh → Đang giao → Hoàn thành.
+- Trạng thái: Lên đơn → Nấu bánh → Đang giao → Hoàn thành. Mỗi Đợt có ngày giao dự kiến.
 - Đơn thêm vào khi Đợt đã từ "Nấu bánh" trở đi được tự gắn cờ "Đơn đặt thêm" (hiển thị màu cam).
 - Bớt đơn: chuyển Treo/Hủy, không xóa cứng.
 - Lượt nấu: mỗi Đợt có nhiều lượt nấu, mỗi lượt ghi số lượng từng loại bánh. Bảng "Còn thiếu" = tổng đặt − tổng đã nấu, theo loại bánh.

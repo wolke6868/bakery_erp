@@ -1,0 +1,164 @@
+# Database của Bakery ERP
+
+Tài liệu này giải thích database chính, viết cho người không chuyên code.
+- File tạo database: `supabase/migrations/0001_init_schema.sql`
+- File đồng bộ PowerSync: `powersync/sync-streams.yaml`
+
+## 1. Quy ước chung
+
+| Quy ước | Nghĩa là |
+|---|---|
+| Mỗi bảng có 1 cột `id` kiểu UUID | Mã định danh ngẫu nhiên, app tự tạo được ngay trên máy khi mất mạng. PowerSync bắt buộc mỗi bảng có đúng 1 cột khóa tên `id`. |
+| `created_at`, `updated_at` | Thời điểm tạo và sửa lần cuối. `updated_at` do server tự cập nhật. |
+| Mọi bảng nghiệp vụ có `store_id` | Biết ngay dòng đó thuộc cửa hàng nào, nên việc phân quyền và đồng bộ rất đơn giản. Kể cả bảng con (ví dụ dòng bánh trong đơn) cũng có. |
+| Trạng thái là chữ (`'new'`, `'cooking'`…) + kiểm tra danh sách hợp lệ | Dễ thêm trạng thái mới sau này, PowerSync xử lý dễ hơn kiểu enum. |
+| Tiền là số nguyên (`bigint`) | VND không có số lẻ. Không bao giờ bị sai số làm tròn. |
+| Số lượng nguyên liệu là `numeric(12,3)` | Xem mục 4.1. |
+| Danh mục có `is_active` | Khách, bánh, nguyên liệu, topping không xóa hẳn mà "ngừng dùng". |
+| Lưu "ảnh chụp" tên + giá | Dòng đơn lưu lại tên và giá lúc đặt. Sau này đổi bảng giá thì đơn cũ vẫn đúng. |
+
+## 2. Các bảng
+
+### Người dùng & cửa hàng
+- **profiles** – Hồ sơ người dùng (tên hiển thị). Tự tạo khi có người đăng ký.
+- **stores** – Cửa hàng: tên + mã 6 ký tự (chữ hoa + số) để nhân viên xin vào.
+- **store_members** – Ai thuộc cửa hàng nào, vai trò (chủ quán / nhân viên), trạng thái (chờ duyệt / đã duyệt / từ chối / đã cho nghỉ). Lưu sẵn tên cửa hàng (`store_name`) lúc gửi yêu cầu để người đang chờ duyệt vẫn thấy tên. Một người có thể ở nhiều cửa hàng.
+
+### Danh mục
+- **customers** – Khách hàng: tên, SĐT, địa chỉ, ghi chú.
+- **ingredients** – Nguyên liệu. Có 2 đơn vị: đơn vị gốc dùng trong công thức (g, ml, quả) và đơn vị khi mua (kg, hộp), kèm hệ số quy đổi (1 kg = 1000 g).
+- **products** – Bánh: tên, giá bán, mô tả.
+- **product_ingredients** – Công thức: 1 cái bánh cần bao nhiêu nguyên liệu (tính theo đơn vị gốc).
+- **toppings** – Topping: tên, giá cộng thêm.
+- **topping_ingredients** – Công thức của topping: 1 phần topping tốn bao nhiêu nguyên liệu.
+
+### Đơn hàng
+- **orders** – Đơn hàng: mã đơn `DH-YYMMDD-XXX`, khách, Đợt (có thể chưa có), trạng thái, giao/tự lấy, địa chỉ giao, người giao, ngày hẹn, cờ "đơn đặt thêm", người tạo.
+- **order_items** – Các dòng bánh trong đơn: bánh gốc, tên + giá lúc đặt (giá sửa được), số lượng, ghi chú.
+- **order_item_toppings** – Topping của từng dòng bánh: tên + giá lúc đặt, số phần cho mỗi bánh.
+- **payments** – Từng lần khách trả tiền: ngày, số tiền (luôn > 0, hoàn tiền xử lý ngoài app), tiền mặt/chuyển khoản.
+
+### Đợt bánh & nấu
+- **batches** – Đợt bánh: tên, trạng thái (Lên đơn → Nấu bánh → Đang giao → Hoàn thành), ngày giao dự kiến.
+- **cooking_rounds** – Các lượt nấu của một Đợt (lượt số mấy, lúc nào).
+- **cooking_round_items** – Mỗi lượt nấu ra bao nhiêu cái của từng loại bánh.
+
+### Đi chợ & chi phí
+- **purchases** – Phiếu đi chợ: ngày mua, ghi chú.
+- **purchase_items** – Từng dòng trong phiếu: nguyên liệu, số lượng (theo đơn vị mua), hệ số quy đổi lúc mua, tổng tiền.
+- **purchase_batches** – Phiếu đi chợ này dùng cho những Đợt nào (1 phiếu có thể gắn nhiều Đợt).
+- **batch_expenses** – Chi phí khác của Đợt (gas, hộp, ship nguyên liệu…): tên + số tiền.
+
+## 3. Sơ đồ quan hệ
+
+`||--o{` nghĩa là "một … có nhiều …". Để sơ đồ gọn, không vẽ `store_id` (bảng nào cũng có).
+
+```mermaid
+erDiagram
+  profiles ||--o{ store_members : "là thành viên"
+  stores ||--o{ store_members : "có"
+
+  customers ||--o{ orders : "đặt"
+  batches ||--o{ orders : "gom"
+  orders ||--o{ order_items : "gồm"
+  order_items ||--o{ order_item_toppings : "kèm"
+  orders ||--o{ payments : "được trả"
+
+  products ||--o{ order_items : "là bánh gốc"
+  toppings ||--o{ order_item_toppings : "là topping"
+
+  products ||--o{ product_ingredients : "công thức"
+  ingredients ||--o{ product_ingredients : "dùng trong"
+  toppings ||--o{ topping_ingredients : "công thức"
+  ingredients ||--o{ topping_ingredients : "dùng trong"
+
+  batches ||--o{ cooking_rounds : "có lượt nấu"
+  cooking_rounds ||--o{ cooking_round_items : "nấu ra"
+  products ||--o{ cooking_round_items : "loại bánh"
+
+  purchases ||--o{ purchase_items : "gồm"
+  ingredients ||--o{ purchase_items : "mua"
+  purchases ||--o{ purchase_batches : "chia cho"
+  batches ||--o{ purchase_batches : "nhận"
+  batches ||--o{ batch_expenses : "chi phí khác"
+```
+
+## 4. Các quyết định thiết kế và lý do
+
+### 4.1 Số lượng nguyên liệu: `numeric(12,3)` trên server, đổi sang số thực khi đồng bộ
+- Trên server dùng `numeric(12,3)`: lưu chính xác tuyệt đối, tối đa 3 số lẻ (0,001 kg = 1 g là đủ cho tiệm bánh).
+- PowerSync chuyển `numeric` thành **chữ** trên máy, vì SQLite không có kiểu số thập phân chính xác. Nếu để vậy, app khó cộng trừ.
+- Vì vậy file đồng bộ đổi các cột này sang **số thực** (`CAST(... AS REAL)`). App cộng trừ trực tiếp được. Sai số chỉ ở khoảng chữ số thứ 15, không ảnh hưởng vì khi hiển thị sẽ làm tròn 3 số lẻ.
+- Khi app gửi lên, server tự làm tròn về 3 số lẻ.
+- Tiền KHÔNG dùng cách này mà dùng số nguyên, để luôn đúng tuyệt đối.
+
+### 4.2 Đơn vị mua và quy đổi
+- Công thức tính theo **đơn vị gốc** (g, ml, quả). Đi chợ nhập theo **đơn vị mua** (kg, hộp).
+- `purchase_factor` = 1 đơn vị mua bằng bao nhiêu đơn vị gốc.
+- Phiếu đi chợ lưu lại hệ số lúc mua. Sau này sửa hệ số của nguyên liệu thì phiếu cũ vẫn đúng.
+- Lượng gốc đã mua = `quantity × purchase_factor`. Đơn giá thực tế cho 1 đơn vị gốc = `total_price ÷ lượng gốc`.
+
+### 4.3 Mã đơn tạo được khi offline
+- App tự tạo mã `DH-YYMMDD-XXX`, với XXX là 3 ký tự ngẫu nhiên (bỏ các ký tự dễ nhầm như 0/O, 1/I).
+- Hai máy offline có thể vô tình tạo trùng mã. Khi đó server **tự đổi** 3 ký tự cuối thay vì báo lỗi, rồi đồng bộ mã mới về máy. Nhờ vậy không mất đơn.
+- Không dùng số thứ tự (001, 002…), vì hai máy offline sẽ luôn trùng số.
+
+### 4.4 Dòng con luôn cùng cửa hàng với dòng cha
+- Bảng con tham chiếu cha bằng cặp (mã cha, `store_id`). Database tự chặn trường hợp lỗi như "dòng bánh của cửa hàng A nằm trong đơn của cửa hàng B".
+
+### 4.5 Xóa
+- **Xóa đơn** thì tự xóa theo dòng bánh, topping và các lần trả tiền.
+- **Xóa phiếu đi chợ** thì tự xóa các dòng mua và liên kết Đợt.
+- **Xóa Đợt** thì tự xóa lượt nấu, chi phí khác và liên kết phiếu. Nhưng nếu Đợt **còn đơn** thì không cho xóa: phải chuyển đơn ra trước.
+- **Danh mục đang được dùng** (bánh đã có trong đơn, nguyên liệu đã có trong công thức hoặc phiếu mua, khách đã có đơn) thì không cho xóa. Hãy dùng "ngừng dùng" (`is_active = false`).
+- Lưu ý offline: nếu trên máy lỡ xóa một danh mục đang dùng, server từ chối. Lần đồng bộ sau, dòng đó tự hiện lại trên máy, và app báo cho người dùng (xem 4.11).
+
+### 4.6 Không lưu những gì tính được
+- **Tổng tiền đơn** = Σ dòng bánh × (giá bánh + Σ giá topping × số phần) — app tự tính. Ví dụ: dòng 3 bánh, mỗi bánh 2 phần topping X → tiền topping = giá X × 2 × 3.
+- **Đơn hợp lệ** = đơn KHÔNG ở trạng thái Treo (`on_hold`) hoặc Hủy (`cancelled`). Chỉ đơn hợp lệ được tính vào Cần mua, Còn thiếu, doanh thu, lời/lỗ.
+- **Trạng thái thanh toán** (Chưa trả / Đã cọc / Đã trả đủ): app so tổng đã trả với tổng tiền đơn.
+- **Bảng "Còn thiếu", "Cần mua", lời/lỗ, chia tiền phiếu theo Đợt**: app tự tính từ dữ liệu.
+- Lý do: lưu sẵn những con số này rất dễ bị lệch khi nhiều máy sửa offline cùng lúc.
+
+### 4.7 Cờ "Đơn đặt thêm"
+- App tự bật `is_late_addition` khi thêm đơn vào Đợt đang ở trạng thái Nấu bánh / Đang giao / Hoàn thành. Việc này làm trên máy để chạy được khi offline.
+
+### 4.8 Bảo mật (RLS)
+- Hàm `is_approved_member(store_id)` trả lời câu hỏi "người đang đăng nhập có phải thành viên **đã duyệt** của cửa hàng này không".
+- Bảng nghiệp vụ: thành viên đã duyệt được đọc, thêm, sửa, xóa.
+- `stores`: thành viên đã duyệt được xem; chỉ chủ quán đổi được tên.
+- `store_members`:
+  - Ai cũng xem được dòng của chính mình, kể cả khi đang chờ duyệt hoặc đã bị cho nghỉ.
+  - Thành viên đã duyệt xem được toàn bộ thành viên của cửa hàng.
+  - Chỉ chủ quán được đổi trạng thái (duyệt / từ chối / cho nghỉ), và không đổi được dòng của chủ quán. Vì vậy chủ quán không tự cho nghỉ chính mình.
+- `profiles`: chỉ xem và sửa tên của chính mình.
+- Tạo cửa hàng và xin tham gia **chỉ qua hàm** (`create_store`, `request_join_store`), và **cần có mạng**.
+
+### 4.9 Trạng thái thành viên
+
+```mermaid
+stateDiagram-v2
+  [*] --> pending: nhập mã xin vào
+  pending --> approved: chủ quán duyệt
+  pending --> rejected: chủ quán từ chối
+  approved --> removed: chủ quán cho nghỉ
+  rejected --> pending: nhập mã xin vào lại
+  removed --> pending: nhập mã xin vào lại
+```
+
+- Database tự chặn mọi bước đổi trạng thái khác (ví dụ không thể đổi thẳng từ "từ chối" sang "đã duyệt").
+- Người bị cho nghỉ (`removed`) **mất quyền ngay**: không đọc/ghi được nữa, và PowerSync tự xóa dữ liệu cửa hàng đó khỏi máy họ. Họ chỉ còn thấy dòng thành viên của chính mình (để app hiện "Đã nghỉ").
+- Chủ quán tạo cửa hàng là `approved` ngay. Chuyển quyền chủ quán: chưa làm.
+
+### 4.10 Đồng bộ (PowerSync)
+- Mỗi người nhận được:
+  - (1) hồ sơ và các dòng thành viên của mình;
+  - (2) toàn bộ dữ liệu của các cửa hàng mình đã được duyệt.
+- Mọi bảng của một cửa hàng gom chung 1 luồng đồng bộ. Mỗi cửa hàng chỉ tốn 1 "bucket", PowerSync có giới hạn số bucket cho mỗi người.
+- Xung đột: bản ghi sửa sau cùng thắng (mặc định của PowerSync).
+- Publication `powersync` đã tạo kiểu FOR ALL TABLES, nên bảng mới tự được đồng bộ, không cần lệnh thêm.
+
+### 4.11 Thay đổi bị server từ chối
+- Khi đồng bộ, nếu server từ chối một thay đổi (sai dữ liệu, xóa danh mục đang dùng, không có quyền…), app **không được bỏ qua im lặng**.
+- App phải ghi thay đổi đó vào một bảng chỉ lưu trên máy (local-only), và hiện cảnh báo cho người dùng biết thay đổi nào bị từ chối và vì sao. Sẽ làm ở bước kết nối app.
+- Giao diện phải chặn trước các thao tác chắc chắn bị từ chối, ví dụ xóa danh mục đang được dùng thì gợi ý "Ngừng dùng".

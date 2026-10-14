@@ -1,0 +1,55 @@
+# =============================================================================
+# bakery_erp – PowerSync Sync Streams (BẢN NHÁP, chưa triển khai)
+# Dán nội dung này vào PowerSync Dashboard > Sync Config sau khi đã chạy
+# supabase/migrations/0001_init_schema.sql.
+#
+# Ý tưởng:
+#   - my_account: hồ sơ của tôi + các dòng thành viên của tôi (kể cả đang chờ duyệt),
+#     để app biết tôi thuộc cửa hàng nào và trạng thái duyệt.
+#   - store_data: TOÀN BỘ dữ liệu của các cửa hàng mà tôi ĐÃ ĐƯỢC DUYỆT.
+#     Gom chung 1 stream để mỗi cửa hàng chỉ tốn 1 bucket.
+#   - Cột numeric (số lượng nguyên liệu, hệ số quy đổi) sang SQLite sẽ thành text,
+#     nên CAST sang REAL để app tính toán được.
+# =============================================================================
+
+config:
+  edition: 3
+
+with:
+  # Các cửa hàng mà người dùng hiện tại đã được duyệt.
+  approved_stores: SELECT store_id FROM store_members WHERE user_id = auth.user_id() AND status = 'approved'
+
+streams:
+  my_account:
+    auto_subscribe: true
+    queries:
+      - SELECT * FROM profiles WHERE id = auth.user_id()
+      - SELECT * FROM store_members WHERE user_id = auth.user_id()
+
+  store_data:
+    auto_subscribe: true
+    queries:
+      - SELECT * FROM stores WHERE id IN approved_stores
+      - SELECT * FROM store_members WHERE store_id IN approved_stores
+      - SELECT * FROM customers WHERE store_id IN approved_stores
+      - SELECT *, CAST(purchase_factor AS REAL) AS purchase_factor FROM ingredients WHERE store_id IN approved_stores
+      - SELECT * FROM products WHERE store_id IN approved_stores
+      - SELECT *, CAST(quantity AS REAL) AS quantity FROM product_ingredients WHERE store_id IN approved_stores
+      - SELECT * FROM toppings WHERE store_id IN approved_stores
+      - SELECT *, CAST(quantity AS REAL) AS quantity FROM topping_ingredients WHERE store_id IN approved_stores
+      - SELECT * FROM batches WHERE store_id IN approved_stores
+      - SELECT * FROM orders WHERE store_id IN approved_stores
+      - SELECT * FROM order_items WHERE store_id IN approved_stores
+      - SELECT * FROM order_item_toppings WHERE store_id IN approved_stores
+      - SELECT * FROM payments WHERE store_id IN approved_stores
+      - SELECT * FROM cooking_rounds WHERE store_id IN approved_stores
+      - SELECT * FROM cooking_round_items WHERE store_id IN approved_stores
+      - SELECT * FROM purchases WHERE store_id IN approved_stores
+      - SELECT *, CAST(quantity AS REAL) AS quantity, CAST(purchase_factor AS REAL) AS purchase_factor FROM purchase_items WHERE store_id IN approved_stores
+      - SELECT * FROM purchase_batches WHERE store_id IN approved_stores
+      - SELECT * FROM batch_expenses WHERE store_id IN approved_stores
+
+  # TẠM: bản thử offline (spike). Xóa khi bỏ lib/features/spike_offline.
+  spike_test_notes:
+    auto_subscribe: true
+    query: SELECT * FROM test_notes WHERE owner_id = auth.user_id()
