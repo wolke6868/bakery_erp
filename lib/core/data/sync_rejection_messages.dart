@@ -21,7 +21,6 @@ const _tableNames = {
   'purchase_items': 'dòng phiếu đi chợ',
   'purchase_batches': 'liên kết phiếu đi chợ – đợt',
   'batch_expenses': 'chi phí khác',
-  'test_notes': 'ghi chú thử',
 };
 
 /// Danh mục: xóa khi đang được dùng thì nên "Ngừng dùng".

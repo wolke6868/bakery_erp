@@ -171,13 +171,6 @@ const appSchema = Schema([
     ..._ts,
   ]),
 
-  // TẠM: bảng của bản thử ghi chú (xóa ở bước 1.7).
-  Table('test_notes', [
-    Column.text('content'),
-    Column.text('created_at'),
-    Column.text('owner_id'),
-  ]),
-
   // ---------------------------------------------------------------------------
   // Bảng CHỈ LƯU TRÊN MÁY (không đồng bộ, không gửi lên server).
   // ---------------------------------------------------------------------------

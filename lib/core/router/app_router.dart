@@ -1,29 +1,44 @@
+import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/screens/login_screen.dart';
 import '../../features/auth/screens/register_screen.dart';
-import '../../features/spike_offline/spike_screens.dart';
+import '../../features/batches/screens/batches_tab.dart';
+import '../../features/customers/screens/customers_tab.dart';
+import '../../features/orders/screens/orders_tab.dart';
+import '../../features/settings/screens/settings_tab.dart';
 import '../../features/stores/data/store_session.dart';
 import '../../features/stores/screens/add_store_screen.dart';
 import '../../features/stores/screens/create_store_screen.dart';
 import '../../features/stores/screens/join_store_screen.dart';
 import '../../features/stores/screens/members_screen.dart';
 import '../../features/stores/screens/store_gate.dart';
+import '../shell/app_shell.dart';
+
+/// Đường dẫn 4 tab của khung app chính.
+const _tabPaths = ['/orders', '/batches', '/customers', '/settings'];
 
 /// Điều hướng của app.
 /// - Chưa đăng nhập → /login (hoặc /register).
-/// - Đã đăng nhập → / : StoreGate tự chọn màn (Bắt đầu / Chờ duyệt / Chọn cửa hàng / Màn chính).
-/// Tự chạy lại mỗi khi trạng thái đăng nhập đổi.
+/// - Đã đăng nhập, chưa có cửa hàng đang làm việc → / : StoreGate
+///   (Bắt đầu / Chờ duyệt / Chọn cửa hàng).
+/// - Đang làm việc ở một cửa hàng → khung 4 tab (/orders, /batches, /customers, /settings).
+/// Tự chạy lại khi trạng thái đăng nhập hoặc cửa hàng đổi.
 GoRouter createRouter(AuthRepository auth, StoreSession session) {
   return GoRouter(
     initialLocation: '/',
-    refreshListenable: auth,
+    refreshListenable: Listenable.merge([auth, session]),
     redirect: (context, state) {
-      final onAuthPage =
-          state.matchedLocation == '/login' || state.matchedLocation == '/register';
+      final location = state.matchedLocation;
+      final onAuthPage = location == '/login' || location == '/register';
       if (!auth.isLoggedIn) return onAuthPage ? null : '/login';
       if (onAuthPage) return '/';
+
+      final ready = session.stage == StoreStage.ready;
+      final inTabs = _tabPaths.any(location.startsWith);
+      if (inTabs && !ready) return '/';
+      if (location == '/' && ready) return '/orders';
       return null;
     },
     routes: [
@@ -33,6 +48,31 @@ GoRouter createRouter(AuthRepository auth, StoreSession session) {
         path: '/',
         builder: (context, state) => StoreGate(auth: auth, session: session),
       ),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) =>
+            AppShell(session: session, navigationShell: navigationShell),
+        branches: [
+          StatefulShellBranch(
+            routes: [GoRoute(path: '/orders', builder: (context, state) => const OrdersTab())],
+          ),
+          StatefulShellBranch(
+            routes: [GoRoute(path: '/batches', builder: (context, state) => const BatchesTab())],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(path: '/customers', builder: (context, state) => const CustomersTab()),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/settings',
+                builder: (context, state) => SettingsTab(auth: auth, session: session),
+              ),
+            ],
+          ),
+        ],
+      ),
       GoRoute(path: '/stores/add', builder: (context, state) => const AddStoreScreen()),
       GoRoute(
         path: '/stores/create',
@@ -40,8 +80,6 @@ GoRouter createRouter(AuthRepository auth, StoreSession session) {
       ),
       GoRoute(path: '/stores/join', builder: (context, state) => const JoinStoreScreen()),
       GoRoute(path: '/members', builder: (context, state) => MembersScreen(session: session)),
-      // TẠM: bản thử ghi chú offline (xóa ở bước 1.7).
-      GoRoute(path: '/spike', builder: (context, state) => const SpikeNotesScreen()),
     ],
   );
 }

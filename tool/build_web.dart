@@ -19,10 +19,26 @@ bool _shouldSkip(String path) =>
     path.startsWith('canvaskit/webparagraph/');
 
 Future<void> main() async {
+  // Số phiên bản build: dùng cho cả service worker và dòng "Phiên bản" trong app.
+  final now = DateTime.now();
+  String two(int n) => n.toString().padLeft(2, '0');
+  final version = '${now.year}${two(now.month)}${two(now.day)}-'
+      '${two(now.hour)}${two(now.minute)}${two(now.second)}';
+  final appVersion = _readPubspecVersion();
+
   stdout.writeln('1/2 Đang build Flutter web (release, không dùng CDN của Google)...');
   final build = await Process.start(
     'flutter',
-    ['build', 'web', '--release', '--no-web-resources-cdn', '--no-wasm-dry-run'],
+    [
+      'build',
+      'web',
+      '--release',
+      '--no-web-resources-cdn',
+      '--no-wasm-dry-run',
+      // App đọc 2 giá trị này để hiện "Phiên bản" (lib/core/config/app_version.dart).
+      '--dart-define=APP_VERSION=$appVersion',
+      '--dart-define=APP_BUILD=$version',
+    ],
     runInShell: true,
     mode: ProcessStartMode.inheritStdio,
   );
@@ -47,11 +63,6 @@ Future<void> main() async {
   }
   assets.sort();
 
-  final now = DateTime.now();
-  String two(int n) => n.toString().padLeft(2, '0');
-  final version = '${now.year}${two(now.month)}${two(now.day)}-'
-      '${two(now.hour)}${two(now.minute)}${two(now.second)}';
-
   final template = await File('tool/sw_template.js').readAsString();
   final sw = template
       .replaceFirst('__VERSION__', version)
@@ -61,4 +72,11 @@ Future<void> main() async {
   final mb = (totalBytes / 1024 / 1024).toStringAsFixed(1);
   stdout.writeln('Xong! Phiên bản: $version — lưu sẵn ${assets.length} file ($mb MB).');
   stdout.writeln('Kết quả nằm trong thư mục $_buildDir');
+}
+
+/// Đọc dòng "version: 1.0.0+1" trong pubspec.yaml.
+String _readPubspecVersion() {
+  final match = RegExp(r'^version:\s*(\S+)', multiLine: true)
+      .firstMatch(File('pubspec.yaml').readAsStringSync());
+  return match?.group(1) ?? '0.0.0';
 }

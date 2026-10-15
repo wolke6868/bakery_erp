@@ -96,9 +96,11 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
 Đơn hàng | Đợt bánh | Khách hàng | Menu & Cài đặt (bánh, nguyên liệu, công thức, topping, cửa hàng, thành viên).
 
 ## 6. Lộ trình
-0. Chuẩn bị (Git, GitHub, file này) ← ĐANG LÀM
+0. Chuẩn bị (Git, GitHub, file này) ✅ XONG
 1. Nền móng: Supabase + PowerSync, đăng nhập, cửa hàng, duyệt thành viên. Làm bản thử offline trên Safari & Chrome trước.
-2. Danh mục
+   ✅ XONG phần code (tới bước 1.7a: khung 4 tab, đã dọn bản thử).
+   Còn bước 1.7b: dọn server (triển khai sync-streams.yaml mới rồi chạy migration 0003_drop_test_notes.sql) + test trên điện thoại thật.
+2. Danh mục ← BƯỚC TIẾP THEO: Giai đoạn 2 – Danh mục
 3. Đơn hàng + thanh toán
 4. Đợt bánh + lượt nấu + giao bánh
 5. Đi chợ + lời lỗ

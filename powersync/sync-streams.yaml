@@ -48,8 +48,3 @@ streams:
       - SELECT *, CAST(quantity AS REAL) AS quantity, CAST(purchase_factor AS REAL) AS purchase_factor FROM purchase_items WHERE store_id IN approved_stores
       - SELECT * FROM purchase_batches WHERE store_id IN approved_stores
       - SELECT * FROM batch_expenses WHERE store_id IN approved_stores
-
-  # TẠM: bản thử offline (spike). Xóa khi bỏ lib/features/spike_offline.
-  spike_test_notes:
-    auto_subscribe: true
-    query: SELECT * FROM test_notes WHERE owner_id = auth.user_id()
