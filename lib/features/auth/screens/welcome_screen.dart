@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/widgets/sync_rejections.dart';
+import '../../../core/widgets/sync_status_bar.dart';
 import '../data/auth_repository.dart';
+import '../widgets/debug_info_panel.dart';
 
 /// Màn TẠM sau khi đăng nhập. Màn chính thật làm ở bước sau.
 class WelcomeScreen extends StatefulWidget {
@@ -66,45 +69,58 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Bakery ERP')),
       body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Icon(Icons.bakery_dining, size: 64, color: theme.colorScheme.primary),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Xin chào ${widget.auth.displayName}',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(widget.auth.email, textAlign: TextAlign.center),
-                  const SizedBox(height: 32),
-                  // TẠM: lối vào bản thử ghi chú để test offline (xóa ở bước 1.7).
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: _busy ? null : () => context.push('/spike'),
-                      icon: const Icon(Icons.edit_note),
-                      label: const Text('Bản thử ghi chú (tạm)'),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: _busy ? null : _logout,
-                      icon: const Icon(Icons.logout),
-                      label: Text(_busy ? 'Đang đăng xuất…' : 'Đăng xuất'),
-                    ),
-                  ),
-                ],
+        child: Column(
+          children: [
+            const SyncStatusBar(),
+            const SyncRejectionBanner(),
+            Expanded(child: _buildContent(theme)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildContent(ThemeData theme) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Icon(Icons.bakery_dining, size: 64, color: theme.colorScheme.primary),
+              const SizedBox(height: 16),
+              Text(
+                'Xin chào ${widget.auth.displayName}',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
               ),
-            ),
+              const SizedBox(height: 4),
+              Text(widget.auth.email, textAlign: TextAlign.center),
+              const SizedBox(height: 32),
+              // TẠM: lối vào bản thử ghi chú để test offline (xóa ở bước 1.7).
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _busy ? null : () => context.push('/spike'),
+                  icon: const Icon(Icons.edit_note),
+                  label: const Text('Bản thử ghi chú (tạm)'),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _busy ? null : _logout,
+                  icon: const Icon(Icons.logout),
+                  label: Text(_busy ? 'Đang đăng xuất…' : 'Đăng xuất'),
+                ),
+              ),
+              const SizedBox(height: 24),
+              // TẠM: xóa ở bước 1.7.
+              const DebugInfoPanel(),
+            ],
           ),
         ),
       ),

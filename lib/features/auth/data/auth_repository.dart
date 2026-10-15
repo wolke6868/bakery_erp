@@ -3,8 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-// TẠM: dùng database của bản thử offline. Sẽ đổi sang database chính ở bước sau.
-import '../../spike_offline/spike_db.dart';
+import '../../../core/data/app_database.dart';
 import 'auth_error_messages.dart';
 
 /// Lỗi đăng nhập/đăng ký đã đổi sang câu tiếng Việt.
@@ -87,10 +86,10 @@ class AuthRepository extends ChangeNotifier {
   }
 
   /// Số thay đổi trên máy chưa gửi lên server.
-  Future<int> pendingChanges() => spikePendingChanges();
+  Future<int> pendingChanges() => pendingChangesCount();
 
   /// Đăng xuất và xóa dữ liệu trên máy.
-  Future<void> signOutAndClear() => spikeLogout();
+  Future<void> signOutAndClear() => signOutAndClearLocalData();
 
   @override
   void dispose() {
