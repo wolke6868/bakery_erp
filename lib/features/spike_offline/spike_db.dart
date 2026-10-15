@@ -1,20 +1,15 @@
 import 'package:powersync/powersync.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../core/config/app_config.dart';
 import 'spike_connector.dart';
 import 'spike_schema.dart';
 
 /// Database cục bộ dùng chung cho bản thử.
 late final PowerSyncDatabase spikeDb;
 
-/// Khởi tạo Supabase + PowerSync và tự kết nối/ngắt theo trạng thái đăng nhập.
+/// Mở PowerSync và tự kết nối/ngắt theo trạng thái đăng nhập.
+/// Gọi SAU khi đã khởi tạo Supabase (initSupabase).
 Future<void> openSpikeDatabase() async {
-  await Supabase.initialize(
-    url: AppConfig.supabaseUrl,
-    publishableKey: AppConfig.supabasePublishableKey,
-  );
-
   // Trên web, path chỉ là tên database lưu trong trình duyệt.
   spikeDb = PowerSyncDatabase(schema: spikeSchema, path: 'spike_offline.db');
   await spikeDb.initialize();
@@ -27,33 +22,36 @@ Future<void> openSpikeDatabase() async {
     spikeDb.connect(connector: connector);
   }
 
-  auth.onAuthStateChange.listen((data) async {
-    switch (data.event) {
-      case AuthChangeEvent.signedIn:
-        connector = SpikeSupabaseConnector();
-        spikeDb.connect(connector: connector!);
-      case AuthChangeEvent.signedOut:
-        connector = null;
-        await spikeDb.disconnect();
-      case AuthChangeEvent.tokenRefreshed:
-        connector?.prefetchCredentials();
-      default:
-        break;
-    }
-  });
+  auth.onAuthStateChange.listen(
+    (data) async {
+      switch (data.event) {
+        case AuthChangeEvent.signedIn:
+          connector = SpikeSupabaseConnector();
+          spikeDb.connect(connector: connector!);
+        case AuthChangeEvent.signedOut:
+          connector = null;
+          await spikeDb.disconnect();
+        case AuthChangeEvent.tokenRefreshed:
+          connector?.prefetchCredentials();
+        default:
+          break;
+      }
+    },
+    // Lỗi làm mới token khi mất mạng: bỏ qua, thư viện tự thử lại.
+    onError: (_) {},
+  );
 }
 
-bool get spikeConfigured =>
-    AppConfig.supabaseUrl.isNotEmpty &&
-    AppConfig.supabasePublishableKey.isNotEmpty &&
-    AppConfig.powersyncUrl.isNotEmpty;
+/// Số thay đổi trên máy chưa gửi được lên server.
+Future<int> spikePendingChanges() async =>
+    (await spikeDb.getUploadQueueStats()).count;
 
 /// Đăng xuất và xóa dữ liệu cục bộ của người dùng này.
 Future<void> spikeLogout() async {
+  await spikeDb.disconnectAndClear();
   try {
     await Supabase.instance.client.auth.signOut();
   } catch (_) {
-    // Mất mạng vẫn cho đăng xuất trên máy.
+    // Mất mạng: phiên trên máy đã bị xóa trước khi gọi server, vẫn coi là đã đăng xuất.
   }
-  await spikeDb.disconnectAndClear();
 }

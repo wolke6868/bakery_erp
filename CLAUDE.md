@@ -43,6 +43,10 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
 - Thay đổi bị server từ chối khi đồng bộ KHÔNG được bỏ qua im lặng: phải ghi vào bảng chỉ lưu trên máy (local-only) và hiện cảnh báo cho người dùng biết thay đổi nào bị từ chối và vì sao. (Làm ở bước kết nối app.)
 - Giao diện phải chặn trước các thao tác server chắc chắn từ chối (ví dụ xóa danh mục đang được dùng → gợi ý "Ngừng dùng").
 
+### 3.3 Quy ước giao diện
+- Theme dùng chung ở lib/core/theme/app_theme.dart (nâu ấm, font Inter, nút cao 52).
+- Không ép nút rộng vô hạn trong theme (không dùng Size.fromHeight / double.infinity cho minimumSize), vì nút nằm trong Row hoặc hộp thoại sẽ lỗi bố cục. Màn nào cần nút rộng hết màn thì tự bọc SizedBox(width: double.infinity).
+
 ## 4. Nghiệp vụ
 ### 4.1 Cửa hàng & người dùng
 - Mỗi người có tài khoản riêng. Một người có thể thuộc nhiều cửa hàng (chọn cửa hàng đang làm việc).

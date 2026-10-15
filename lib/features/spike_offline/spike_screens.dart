@@ -154,16 +154,8 @@ class _SpikeNotesScreenState extends State<SpikeNotesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Thử offline – Ghi chú'),
-        actions: [
-          IconButton(
-            tooltip: 'Đăng xuất',
-            icon: const Icon(Icons.logout),
-            onPressed: spikeLogout,
-          ),
-        ],
-      ),
+      // Đăng xuất ở màn "Xin chào" (có cảnh báo thay đổi chưa gửi).
+      appBar: AppBar(title: const Text('Thử offline – Ghi chú')),
       body: Column(
         children: [
           const SpikeStatusBar(),
