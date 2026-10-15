@@ -8,6 +8,7 @@ import 'core/data/app_database.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/data/auth_repository.dart';
+import 'features/stores/data/store_session.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -22,7 +23,8 @@ Future<void> main() async {
   await openAppDatabase();
 
   final auth = AuthRepository(Supabase.instance.client.auth);
-  runApp(MyApp(router: createRouter(auth)));
+  final session = StoreSession(Supabase.instance.client.auth);
+  runApp(MyApp(router: createRouter(auth, session)));
 }
 
 class MyApp extends StatelessWidget {
