@@ -1,6 +1,6 @@
 -- =============================================================================
 -- bakery_erp – supabase/tests/rls_test.sql
--- Kiểm tra bảo mật (RLS) của 0001_init_schema.sql.
+-- Kiểm tra bảo mật (RLS) của 0001_init_schema.sql và trigger bán thành phẩm của 0005.
 --
 -- Cách chạy: dán TOÀN BỘ file vào Supabase SQL Editor (quyền postgres) và bấm Run.
 -- Kết quả hiện thành bảng: STT | Tên test | Kết quả mong đợi | Kết quả | Chi tiết.
@@ -40,6 +40,11 @@ declare
   v_order    uuid;
   v_order2   uuid;
   v_order3   uuid;
+  v_raw      uuid;
+  v_pack     uuid;
+  v_semi     uuid;
+  v_semi2    uuid;
+  v_purchase uuid;
   v_json     json;
   v_cnt      integer;
   v_cnt2     integer;
@@ -331,6 +336,136 @@ begin
         'expected', 'Bị chặn (lỗi 23503), bánh vẫn còn',
         'pass', v_ok and v_state = '23503' and v_cnt = 1,
         'detail', coalesce(v_state || ': ' || v_msg, 'Xóa được – SAI'));
+
+      -- =====================================================================
+      -- 12. Bán thành phẩm (migration 0005) – vẫn đang là A
+      -- =====================================================================
+      v_ok := true; v_msg := null;
+      begin
+        insert into public.ingredients (store_id, name, base_unit, purchase_unit, purchase_factor, kind)
+        values (v_store, 'Nếp', 'g', 'kg', 1000, 'raw') returning id into v_raw;
+        insert into public.ingredients (store_id, name, base_unit, purchase_unit, purchase_factor, kind)
+        values (v_store, 'Lá chuối', 'lá', 'bó', 50, 'packaging') returning id into v_pack;
+        -- Bán thành phẩm: không có đơn vị mua, có "1 mẻ ra".
+        insert into public.ingredients (store_id, name, base_unit, kind, batch_yield)
+        values (v_store, 'Nếp xào', 'g', 'semi', 5000) returning id into v_semi;
+        insert into public.ingredients (store_id, name, base_unit, kind, batch_yield)
+        values (v_store, 'Nhân đậu', 'g', 'semi', 3000) returning id into v_semi2;
+        insert into public.semi_components (store_id, semi_id, component_id, quantity)
+        values (v_store, v_semi, v_raw, 5000);
+      exception when others then
+        v_ok := false; v_msg := sqlstate || ': ' || sqlerrm;
+      end;
+      select count(*) into v_cnt from public.semi_components where semi_id = v_semi;
+      v_res := v_res || jsonb_build_object(
+        'stt', '12a', 'test', 'A tạo nguyên liệu, vật tư, bán thành phẩm + công thức mẻ',
+        'expected', 'Lưu được, công thức mẻ có 1 dòng',
+        'pass', v_ok and v_cnt = 1,
+        'detail', coalesce(v_msg, format('số dòng công thức mẻ: %s', v_cnt)));
+
+      -- C (người ngoài) không đọc / ghi được công thức bán thành phẩm.
+      perform set_config('request.jwt.claims', json_build_object('sub', v_c, 'role', 'authenticated')::text, true);
+      select count(*) into v_cnt from public.semi_components where store_id = v_store;
+      v_ok := false; v_state := null;
+      begin
+        insert into public.semi_components (store_id, semi_id, component_id, quantity)
+        values (v_store, v_semi, v_pack, 1);
+      exception when others then
+        v_ok := true; v_state := sqlstate;
+      end;
+      v_res := v_res || jsonb_build_object(
+        'stt', '12b', 'test', 'C đọc / thêm công thức bán thành phẩm của cửa hàng A',
+        'expected', 'Không thấy dòng nào, thêm bị chặn (42501)',
+        'pass', v_cnt = 0 and v_ok and v_state = '42501',
+        'detail', format('thấy %s dòng, lỗi khi thêm: %s', v_cnt, v_state));
+
+      perform set_config('request.jwt.claims', json_build_object('sub', v_a, 'role', 'authenticated')::text, true);
+
+      -- Lồng bán thành phẩm trong bán thành phẩm.
+      v_state := null;
+      begin
+        insert into public.semi_components (store_id, semi_id, component_id, quantity)
+        values (v_store, v_semi, v_semi2, 100);
+      exception when others then
+        v_state := sqlstate; v_msg := sqlerrm;
+      end;
+      v_res := v_res || jsonb_build_object(
+        'stt', '12c', 'test', 'Thêm bán thành phẩm làm thành phần của bán thành phẩm khác',
+        'expected', 'Bị chặn (BK002)',
+        'pass', v_state = 'BK002',
+        'detail', coalesce(v_state || ': ' || v_msg, 'Thêm được – SAI'));
+
+      -- Bán thành phẩm tự chứa chính nó.
+      v_state := null;
+      begin
+        insert into public.semi_components (store_id, semi_id, component_id, quantity)
+        values (v_store, v_semi, v_semi, 100);
+      exception when others then
+        v_state := sqlstate; v_msg := sqlerrm;
+      end;
+      v_res := v_res || jsonb_build_object(
+        'stt', '12d', 'test', 'Bán thành phẩm tự chứa chính nó',
+        'expected', 'Bị chặn (BK002 hoặc 23514)',
+        'pass', v_state in ('BK002', '23514'),
+        'detail', coalesce(v_state || ': ' || v_msg, 'Thêm được – SAI'));
+
+      -- Công thức mẻ cho thứ KHÔNG phải bán thành phẩm.
+      v_state := null;
+      begin
+        insert into public.semi_components (store_id, semi_id, component_id, quantity)
+        values (v_store, v_raw, v_pack, 1);
+      exception when others then
+        v_state := sqlstate; v_msg := sqlerrm;
+      end;
+      v_res := v_res || jsonb_build_object(
+        'stt', '12e', 'test', 'Gắn công thức mẻ cho nguyên liệu thường',
+        'expected', 'Bị chặn (BK001)',
+        'pass', v_state = 'BK001',
+        'detail', coalesce(v_state || ': ' || v_msg, 'Thêm được – SAI'));
+
+      -- Bán thành phẩm trong phiếu đi chợ.
+      v_state := null;
+      begin
+        insert into public.purchases (store_id) values (v_store) returning id into v_purchase;
+        insert into public.purchase_items (store_id, purchase_id, ingredient_id, quantity, purchase_factor, total_price)
+        values (v_store, v_purchase, v_semi, 1, 1, 10000);
+      exception when others then
+        v_state := sqlstate; v_msg := sqlerrm;
+      end;
+      v_res := v_res || jsonb_build_object(
+        'stt', '12f', 'test', 'Đưa bán thành phẩm vào phiếu đi chợ',
+        'expected', 'Bị chặn (BK003)',
+        'pass', v_state = 'BK003',
+        'detail', coalesce(v_state || ': ' || v_msg, 'Thêm được – SAI'));
+
+      -- Bán thành phẩm thiếu "1 mẻ ra".
+      v_state := null;
+      begin
+        insert into public.ingredients (store_id, name, base_unit, kind)
+        values (v_store, 'Thịt ướp', 'g', 'semi');
+      exception when others then
+        v_state := sqlstate; v_msg := sqlerrm;
+      end;
+      v_res := v_res || jsonb_build_object(
+        'stt', '12g', 'test', 'Bán thành phẩm không có "1 mẻ ra bao nhiêu"',
+        'expected', 'Bị chặn (23514)',
+        'pass', v_state = '23514',
+        'detail', coalesce(v_state || ': ' || v_msg, 'Thêm được – SAI'));
+
+      -- Đổi "Nếp" (đang là thành phần của Nếp xào) thành bán thành phẩm.
+      v_state := null;
+      begin
+        update public.ingredients set kind = 'semi', batch_yield = 1000,
+          purchase_unit = null, purchase_factor = null
+        where id = v_raw;
+      exception when others then
+        v_state := sqlstate; v_msg := sqlerrm;
+      end;
+      v_res := v_res || jsonb_build_object(
+        'stt', '12h', 'test', 'Đổi thành phần của bán thành phẩm thành bán thành phẩm',
+        'expected', 'Bị chặn (BK004)',
+        'pass', v_state = 'BK004',
+        'detail', coalesce(v_state || ': ' || v_msg, 'Đổi được – SAI'));
 
       -- Hoàn tác TOÀN BỘ dữ liệu thử.
       raise exception '__RLS_TEST_ROLLBACK__';

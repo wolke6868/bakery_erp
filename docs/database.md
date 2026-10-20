@@ -26,7 +26,8 @@ Tài liệu này giải thích database chính, viết cho người không chuy�
 
 ### Danh mục
 - **customers** – Khách hàng: tên, SĐT, địa chỉ, ghi chú.
-- **ingredients** – Nguyên liệu. Có 2 đơn vị: đơn vị gốc dùng trong công thức (g, ml, quả) và đơn vị khi mua (kg, hộp), kèm hệ số quy đổi (1 kg = 1000 g).
+- **ingredients** – Nguyên liệu, gồm 3 loại (cột `kind`): **Nguyên liệu** (`raw`), **Vật tư** (`packaging`: lá chuối, dây buộc, hộp…), **Bán thành phẩm** (`semi`: nếp xào, nhân đậu…). Nguyên liệu / Vật tư có 2 đơn vị: đơn vị gốc dùng trong công thức (g, ml, quả) và đơn vị khi mua (kg, hộp), kèm hệ số quy đổi (1 kg = 1000 g). Bán thành phẩm không mua ngoài chợ nên không có đơn vị mua / hệ số, thay vào đó có `batch_yield` = 1 mẻ ra bao nhiêu (theo đơn vị gốc).
+- **semi_components** – Công thức 1 MẺ của bán thành phẩm: cần bao nhiêu nguyên liệu / vật tư (theo đơn vị gốc của từng thứ). Chỉ 1 cấp: thành phần không được là bán thành phẩm, không được là chính nó.
 - **products** – Bánh: tên, giá bán, mô tả.
 - **product_ingredients** – Công thức: 1 cái bánh cần bao nhiêu nguyên liệu (tính theo đơn vị gốc).
 - **toppings** – Topping: tên, giá cộng thêm.
@@ -71,6 +72,8 @@ erDiagram
   ingredients ||--o{ product_ingredients : "dùng trong"
   toppings ||--o{ topping_ingredients : "công thức"
   ingredients ||--o{ topping_ingredients : "dùng trong"
+  ingredients ||--o{ semi_components : "là bán thành phẩm (semi_id)"
+  ingredients ||--o{ semi_components : "là thành phần (component_id)"
 
   batches ||--o{ cooking_rounds : "có lượt nấu"
   cooking_rounds ||--o{ cooking_round_items : "nấu ra"
@@ -162,3 +165,18 @@ stateDiagram-v2
 - Khi đồng bộ, nếu server từ chối một thay đổi (sai dữ liệu, xóa danh mục đang dùng, không có quyền…), app **không được bỏ qua im lặng**.
 - App phải ghi thay đổi đó vào một bảng chỉ lưu trên máy (local-only), và hiện cảnh báo cho người dùng biết thay đổi nào bị từ chối và vì sao. Sẽ làm ở bước kết nối app.
 - Giao diện phải chặn trước các thao tác chắc chắn bị từ chối, ví dụ xóa danh mục đang được dùng thì gợi ý "Ngừng dùng".
+
+### 4.12 Loại nguyên liệu và bán thành phẩm (migration 0005)
+- `ingredients.kind`: `raw` (Nguyên liệu) / `packaging` (Vật tư) / `semi` (Bán thành phẩm), mặc định `raw`.
+- **Vật tư** nằm chung trong công thức bánh (tính số lượng cần mua + giá vốn), nhưng danh sách đi chợ và báo cáo tách nhóm Nguyên liệu / Vật tư.
+- **Bán thành phẩm**:
+  - không có `purchase_unit` / `purchase_factor` (để trống), bắt buộc `batch_yield` > 0;
+  - công thức theo MẺ nằm ở bảng `semi_components` (`semi_id`, `component_id`, `quantity` cho 1 mẻ);
+  - bánh dùng bán thành phẩm như nguyên liệu bình thường (định lượng cho 1 bánh); khi tính, app bung ra nguyên liệu thô theo tỷ lệ lượng cần ÷ `batch_yield` (bộ tính `lib/core/calc/`).
+- **Database tự chặn** (trigger, mã lỗi riêng để app giải thích bằng tiếng Việt):
+  - `BK001` – công thức mẻ gắn cho thứ không phải bán thành phẩm;
+  - `BK002` – thành phần là bán thành phẩm (không cho lồng) – kể cả tự chứa chính nó;
+  - `BK003` – bán thành phẩm trong phiếu đi chợ;
+  - `BK004` – đổi loại nguyên liệu làm sai dữ liệu đang có (ví dụ đang là thành phần của bán thành phẩm khác mà đổi thành bán thành phẩm).
+- **Xóa bán thành phẩm** thì xóa luôn công thức mẻ của nó (cascade). Thành phần đang nằm trong công thức mẻ thì không xóa được.
+- `quantity` và `batch_yield` là `numeric(12,3)` trên server, đổi sang số thực khi đồng bộ (như 4.1).

@@ -1,21 +1,30 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../models/product.dart';
+import '../../../core/calc/recipe_calc.dart';
+import '../../../core/widgets/requirements_view.dart';
 
-/// Khung "Thử tính": nhập số bánh → tổng từng nguyên liệu theo đơn vị gốc,
-/// kèm quy ra đơn vị mua ("2.550 g ≈ 2,55 kg").
+/// Khung "Thử tính": nhập số bánh / số mẻ → tổng theo 3 nhóm Nguyên liệu / Vật tư /
+/// Bán thành phẩm cần làm (dùng bộ tính lib/core/calc).
 class RecipeCalculator extends StatefulWidget {
-  const RecipeCalculator({super.key, required this.lines});
+  const RecipeCalculator({
+    super.key,
+    required this.unitLabel,
+    required this.compute,
+    this.defaultCount = 10,
+  });
 
-  final List<RecipeLine> lines;
+  /// "bánh" / "mẻ".
+  final String unitLabel;
+  final CalcResult Function(int count) compute;
+  final int defaultCount;
 
   @override
   State<RecipeCalculator> createState() => _RecipeCalculatorState();
 }
 
 class _RecipeCalculatorState extends State<RecipeCalculator> {
-  final _count = TextEditingController(text: '10');
+  late final _count = TextEditingController(text: '${widget.defaultCount}');
 
   @override
   void dispose() {
@@ -49,40 +58,19 @@ class _RecipeCalculatorState extends State<RecipeCalculator> {
                       FilteringTextInputFormatter.digitsOnly,
                       LengthLimitingTextInputFormatter(5),
                     ],
-                    decoration: const InputDecoration(
-                      suffixText: 'bánh',
-                      isDense: true,
-                    ),
+                    decoration: InputDecoration(suffixText: widget.unitLabel, isDense: true),
                     onChanged: (_) => setState(() {}),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            if (widget.lines.isEmpty)
-              const Text('Thêm nguyên liệu vào công thức để thử tính.')
-            else if (count <= 0)
-              const Text('Nhập số bánh lớn hơn 0.')
+            if (count <= 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text('Nhập số ${widget.unitLabel} lớn hơn 0.'),
+              )
             else
-              for (final line in widget.lines)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(flex: 2, child: Text(line.ingredientName)),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        flex: 3,
-                        child: Text(
-                          line.totalFor(count),
-                          textAlign: TextAlign.end,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              RequirementsView(result: widget.compute(count)),
           ],
         ),
       ),

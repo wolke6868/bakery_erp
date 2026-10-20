@@ -1,0 +1,54 @@
+import '../calc/recipe_calc.dart';
+import 'app_database.dart';
+
+/// Nạp dữ liệu công thức của 1 cửa hàng cho bộ tính (lib/core/calc).
+Future<CalcData> loadCalcData(String storeId) async {
+  final ingredientRows = await appDb.getAll(
+    'SELECT id, name, kind, base_unit, purchase_unit, purchase_factor, batch_yield '
+    'FROM ingredients WHERE store_id = ?',
+    [storeId],
+  );
+  final productRows = await appDb.getAll(
+    'SELECT product_id, ingredient_id, quantity FROM product_ingredients WHERE store_id = ?',
+    [storeId],
+  );
+  final semiRows = await appDb.getAll(
+    'SELECT semi_id, component_id, quantity FROM semi_components WHERE store_id = ?',
+    [storeId],
+  );
+
+  final productRecipes = <String, List<CalcComponent>>{};
+  for (final r in productRows) {
+    productRecipes.putIfAbsent(r['product_id'] as String, () => []).add(
+          CalcComponent(r['ingredient_id'] as String, (r['quantity'] as num?)?.toDouble() ?? 0),
+        );
+  }
+  final semiRecipes = <String, List<CalcComponent>>{};
+  for (final r in semiRows) {
+    semiRecipes.putIfAbsent(r['semi_id'] as String, () => []).add(
+          CalcComponent(r['component_id'] as String, (r['quantity'] as num?)?.toDouble() ?? 0),
+        );
+  }
+
+  return CalcData(
+    ingredients: {
+      for (final r in ingredientRows)
+        r['id'] as String: CalcIngredient(
+          id: r['id'] as String,
+          name: r['name'] as String? ?? '',
+          kind: IngredientKind.fromCode(r['kind'] as String?),
+          baseUnit: r['base_unit'] as String? ?? '',
+          purchaseUnit: r['purchase_unit'] as String?,
+          purchaseFactor: (r['purchase_factor'] as num?)?.toDouble(),
+          batchYield: (r['batch_yield'] as num?)?.toDouble(),
+        ),
+    },
+    productRecipes: productRecipes,
+    semiRecipes: semiRecipes,
+  );
+}
+
+/// Như [loadCalcData] nhưng tự nạp lại mỗi khi nguyên liệu / công thức đổi.
+Stream<CalcData> watchCalcData(String storeId) => appDb
+    .onChange(const ['ingredients', 'product_ingredients', 'semi_components'])
+    .asyncMap((_) => loadCalcData(storeId));

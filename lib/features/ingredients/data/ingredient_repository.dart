@@ -1,19 +1,59 @@
 import '../../../core/data/app_database.dart';
 import '../../../core/data/catalog_ops.dart';
 import '../../../core/utils/vietnamese_text.dart';
+import '../../products/models/product.dart';
 import '../models/ingredient.dart';
 
 /// Nguyên liệu đang được dùng ở đâu.
 class IngredientUsage {
-  const IngredientUsage({required this.recipes, required this.purchases});
+  const IngredientUsage({
+    required this.recipes,
+    required this.semiParents,
+    required this.purchases,
+    required this.ownComponents,
+  });
 
-  /// Số công thức (bánh + topping) có nguyên liệu này.
+  /// Số công thức bánh / topping có nguyên liệu này.
   final int recipes;
+
+  /// Số bán thành phẩm có nguyên liệu này trong công thức mẻ.
+  final int semiParents;
 
   /// Số dòng phiếu đi chợ có nguyên liệu này.
   final int purchases;
 
-  int get total => recipes + purchases;
+  /// Bán thành phẩm: số dòng trong công thức mẻ của chính nó.
+  final int ownComponents;
+
+  /// Số công thức (bánh, topping, bán thành phẩm) dùng nguyên liệu này → khóa đơn vị gốc.
+  int get allRecipes => recipes + semiParents;
+
+  /// Có thì không cho xóa (công thức mẻ của chính nó bị xóa theo, không tính).
+  int get blockingDelete => recipes + semiParents + purchases;
+
+  /// Có thì khóa đổi Loại.
+  bool get locksKind => recipes + semiParents + purchases + ownComponents > 0;
+
+  /// Lý do khóa đổi Loại, ví dụ "Đang dùng trong 2 công thức bánh, 1 phiếu đi chợ".
+  String get kindLockReason {
+    final parts = [
+      if (recipes > 0) '$recipes công thức bánh/topping',
+      if (semiParents > 0) '$semiParents công thức bán thành phẩm',
+      if (purchases > 0) '$purchases dòng phiếu đi chợ',
+      if (ownComponents > 0) 'công thức mẻ của chính nó ($ownComponents thành phần)',
+    ];
+    return 'Không đổi loại được vì đang được dùng: ${parts.join(', ')}.';
+  }
+}
+
+/// Bán thành phẩm dùng một nguyên liệu (cho màn chi tiết nguyên liệu).
+class SemiUsingIngredient {
+  const SemiUsingIngredient({required this.id, required this.name, required this.quantity});
+  final String id;
+  final String name;
+
+  /// Lượng cho 1 mẻ.
+  final double quantity;
 }
 
 /// Đọc / ghi nguyên liệu trên database trên máy (PowerSync tự đồng bộ, chạy được offline).
@@ -22,34 +62,55 @@ class IngredientRepository {
 
   static const _table = 'ingredients';
 
+  static const _usageSql = 'SELECT '
+      '(SELECT count(*) FROM product_ingredients WHERE ingredient_id = ?) '
+      '+ (SELECT count(*) FROM topping_ingredients WHERE ingredient_id = ?) AS recipes, '
+      '(SELECT count(*) FROM semi_components WHERE component_id = ?) AS semi_parents, '
+      '(SELECT count(*) FROM purchase_items WHERE ingredient_id = ?) AS purchases, '
+      '(SELECT count(*) FROM semi_components WHERE semi_id = ?) AS own_components';
+
+  static const _listSql = 'SELECT i.id, i.store_id, i.name, i.base_unit, i.purchase_unit, i.purchase_factor, '
+      'i.kind, i.batch_yield, i.is_active, '
+      '(SELECT count(*) FROM semi_components sc WHERE sc.semi_id = i.id) AS semi_component_count '
+      'FROM ingredients i';
+
   Stream<List<Ingredient>> watchAll(String storeId) => appDb
-      .watch(
-        'SELECT id, name, base_unit, purchase_unit, purchase_factor, is_active '
-        'FROM ingredients WHERE store_id = ?',
-        parameters: [storeId],
-      )
+      .watch('$_listSql WHERE i.store_id = ?', parameters: [storeId])
       .map((rows) => rows.map(Ingredient.fromRow).toList());
 
   /// Một nguyên liệu (null nếu đã bị xóa).
   Stream<Ingredient?> watchOne(String id) => appDb
-      .watch('SELECT * FROM ingredients WHERE id = ?', parameters: [id])
+      .watch('$_listSql WHERE i.id = ?', parameters: [id])
       .map((rows) => rows.isEmpty ? null : Ingredient.fromRow(rows.first));
 
-  /// Đang dùng trong bao nhiêu công thức / phiếu đi chợ (tự cập nhật).
-  Stream<IngredientUsage> watchUsage(String id) => appDb
-      .watch(
-        'SELECT '
-        '(SELECT count(*) FROM product_ingredients WHERE ingredient_id = ?) '
-        '+ (SELECT count(*) FROM topping_ingredients WHERE ingredient_id = ?) AS recipes, '
-        '(SELECT count(*) FROM purchase_items WHERE ingredient_id = ?) AS purchases',
-        parameters: [id, id, id],
-      )
-      .map(
-        (rows) => IngredientUsage(
-          recipes: rows.first['recipes'] as int? ?? 0,
-          purchases: rows.first['purchases'] as int? ?? 0,
-        ),
+  /// Đang dùng ở đâu (tự cập nhật).
+  Stream<IngredientUsage> watchUsage(String id) =>
+      appDb.watch(_usageSql, parameters: [id, id, id, id, id]).map((rows) => _usage(rows.first));
+
+  Future<IngredientUsage> getUsage(String id) async =>
+      _usage(await appDb.get(_usageSql, [id, id, id, id, id]));
+
+  static IngredientUsage _usage(Map<String, dynamic> row) => IngredientUsage(
+        recipes: row['recipes'] as int? ?? 0,
+        semiParents: row['semi_parents'] as int? ?? 0,
+        purchases: row['purchases'] as int? ?? 0,
+        ownComponents: row['own_components'] as int? ?? 0,
       );
+
+  /// Các bán thành phẩm có nguyên liệu này trong công thức mẻ.
+  Stream<List<SemiUsingIngredient>> watchSemisUsing(String ingredientId) => appDb
+      .watch(
+        'SELECT i.id, i.name, sc.quantity FROM semi_components sc '
+        'JOIN ingredients i ON i.id = sc.semi_id WHERE sc.component_id = ?',
+        parameters: [ingredientId],
+      )
+      .map((rows) => rows
+          .map((r) => SemiUsingIngredient(
+                id: r['id'] as String,
+                name: r['name'] as String? ?? '',
+                quantity: (r['quantity'] as num?)?.toDouble() ?? 0,
+              ))
+          .toList());
 
   /// Các đơn vị cửa hàng đã từng dùng (để làm nút chọn nhanh): base = đơn vị gốc,
   /// purchase = đơn vị mua. Đã gộp khoảng trắng thừa, không trùng (không phân biệt hoa thường).
@@ -78,18 +139,31 @@ class IngredientRepository {
   Future<DuplicateName?> findSameName(String storeId, String name, {String? excludeId}) =>
       findDuplicateName(_table, storeId: storeId, name: name, excludeId: excludeId);
 
+  /// Thêm nguyên liệu. Bán thành phẩm: [batchYield] bắt buộc, không có đơn vị mua / hệ số.
   Future<String> insert({
     required String storeId,
     required String name,
+    required IngredientKind kind,
     required String baseUnit,
-    required String purchaseUnit,
-    required double purchaseFactor,
+    String? purchaseUnit,
+    double? purchaseFactor,
+    double? batchYield,
   }) async {
     final id = newId();
+    final semi = kind == IngredientKind.semi;
     await appDb.execute(
-      'INSERT INTO ingredients (id, store_id, name, base_unit, purchase_unit, purchase_factor, is_active) '
-      'VALUES (?, ?, ?, ?, ?, ?, 1)',
-      [id, storeId, name, baseUnit, purchaseUnit, purchaseFactor],
+      'INSERT INTO ingredients (id, store_id, name, kind, base_unit, purchase_unit, '
+      'purchase_factor, batch_yield, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)',
+      [
+        id,
+        storeId,
+        name,
+        kind.code,
+        baseUnit,
+        semi ? null : purchaseUnit,
+        semi ? null : purchaseFactor,
+        semi ? batchYield : null,
+      ],
     );
     return id;
   }
@@ -98,18 +172,81 @@ class IngredientRepository {
   Future<void> update(
     String id, {
     required String name,
+    required IngredientKind kind,
     required String baseUnit,
-    required String purchaseUnit,
-    required double purchaseFactor,
-  }) =>
-      appDb.execute(
-        'UPDATE ingredients SET name = ?, base_unit = ?, purchase_unit = ?, purchase_factor = ? '
-        'WHERE id = ?',
-        [name, baseUnit, purchaseUnit, purchaseFactor, id],
-      );
+    String? purchaseUnit,
+    double? purchaseFactor,
+    double? batchYield,
+  }) {
+    final semi = kind == IngredientKind.semi;
+    return appDb.execute(
+      'UPDATE ingredients SET name = ?, kind = ?, base_unit = ?, purchase_unit = ?, '
+      'purchase_factor = ?, batch_yield = ? WHERE id = ?',
+      [
+        name,
+        kind.code,
+        baseUnit,
+        semi ? null : purchaseUnit,
+        semi ? null : purchaseFactor,
+        semi ? batchYield : null,
+        id,
+      ],
+    );
+  }
 
   Future<void> setActive(String id, {required bool active}) =>
       setActiveRow(_table, id, active: active);
 
-  Future<void> delete(String id) => deleteById(_table, id);
+  /// Xóa nguyên liệu (bán thành phẩm: xóa luôn công thức mẻ của nó), trong 1 transaction.
+  /// Đang được dùng (công thức bánh/topping/bán thành phẩm, phiếu đi chợ) thì KHÔNG xóa.
+  Future<void> delete(String id) => appDb.writeTransaction((tx) async {
+        final usage = _usage(await tx.get(_usageSql, [id, id, id, id, id]));
+        if (usage.blockingDelete > 0) {
+          throw StateError('Nguyên liệu đang được dùng nên không xóa được.');
+        }
+        await tx.execute('DELETE FROM semi_components WHERE semi_id = ?', [id]);
+        await tx.execute('DELETE FROM ingredients WHERE id = ?', [id]);
+      });
+
+  // ---------------------------------------------------------------------------
+  // Công thức 1 MẺ của bán thành phẩm (semi_components)
+  // ---------------------------------------------------------------------------
+
+  /// Công thức mẻ (kèm tên, loại, đơn vị của thành phần).
+  Stream<List<RecipeLine>> watchSemiRecipe(String semiId) => appDb
+      .watch(
+        'SELECT sc.id, sc.component_id AS ingredient_id, sc.quantity, i.name AS ingredient_name, '
+        'i.kind, i.batch_yield, i.base_unit, i.purchase_unit, i.purchase_factor, '
+        'i.is_active AS ingredient_active '
+        'FROM semi_components sc LEFT JOIN ingredients i ON i.id = sc.component_id '
+        'WHERE sc.semi_id = ?',
+        parameters: [semiId],
+      )
+      .map((rows) => rows.map(RecipeLine.fromRow).toList());
+
+  Future<String?> findSemiLine(String semiId, String componentId) async {
+    final row = await appDb.getOptional(
+      'SELECT id FROM semi_components WHERE semi_id = ? AND component_id = ?',
+      [semiId, componentId],
+    );
+    return row?['id'] as String?;
+  }
+
+  Future<void> addSemiLine({
+    required String storeId,
+    required String semiId,
+    required String componentId,
+    required double quantity,
+  }) =>
+      appDb.execute(
+        'INSERT INTO semi_components (id, store_id, semi_id, component_id, quantity) '
+        'VALUES (?, ?, ?, ?, ?)',
+        [newId(), storeId, semiId, componentId, quantity],
+      );
+
+  Future<void> updateSemiQuantity(String lineId, double quantity) =>
+      appDb.execute('UPDATE semi_components SET quantity = ? WHERE id = ?', [quantity, lineId]);
+
+  Future<void> deleteSemiLine(String lineId) =>
+      appDb.execute('DELETE FROM semi_components WHERE id = ?', [lineId]);
 }

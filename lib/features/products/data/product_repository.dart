@@ -57,7 +57,7 @@ class ProductRepository {
   Stream<List<RecipeLine>> watchRecipe(String productId) => appDb
       .watch(
         'SELECT pi.id, pi.ingredient_id, pi.quantity, i.name AS ingredient_name, '
-        'i.base_unit, i.purchase_unit, i.purchase_factor, i.is_active AS ingredient_active '
+        'i.kind, i.base_unit, i.is_active AS ingredient_active '
         'FROM product_ingredients pi LEFT JOIN ingredients i ON i.id = pi.ingredient_id '
         'WHERE pi.product_id = ?',
         parameters: [productId],

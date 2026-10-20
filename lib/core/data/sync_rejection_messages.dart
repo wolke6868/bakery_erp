@@ -6,6 +6,7 @@ const _tableNames = {
   'store_members': 'thành viên',
   'customers': 'khách hàng',
   'ingredients': 'nguyên liệu',
+  'semi_components': 'công thức bán thành phẩm',
   'products': 'bánh',
   'product_ingredients': 'công thức bánh',
   'toppings': 'topping',
@@ -55,6 +56,18 @@ String explainRejection({
     return 'Tên $what$named đã có người khác thêm trước – hãy đổi tên khác.';
   }
   switch (code) {
+    // Lỗi riêng do trigger báo (migration 0005 – bán thành phẩm).
+    case 'BK001':
+      return 'Chỉ bán thành phẩm mới có công thức theo mẻ. Có thể nguyên liệu này vừa '
+          'bị đổi loại ở máy khác.';
+    case 'BK002':
+      return 'Thành phần của bán thành phẩm chỉ được là Nguyên liệu hoặc Vật tư, không được '
+          'là bán thành phẩm khác.';
+    case 'BK003':
+      return 'Bán thành phẩm không mua ngoài chợ nên không đưa vào phiếu đi chợ được. '
+          'Hãy mua các nguyên liệu làm ra nó.';
+    case 'BK004':
+      return 'Không đổi loại nguyên liệu được vì đang được dùng: $message';
     case '23503':
       if (op == 'DELETE') {
         final hint = _catalogTables.contains(table)
@@ -71,6 +84,12 @@ String explainRejection({
     case '23505':
       return 'Không lưu được vì trùng với dữ liệu đã có '
           '(ví dụ nguyên liệu đã có sẵn trong công thức).';
+    case '23514' when table == 'ingredients':
+      return 'Không lưu được nguyên liệu: bán thành phẩm phải có "1 mẻ ra bao nhiêu", còn '
+          'nguyên liệu / vật tư phải có đơn vị mua và hệ số quy đổi.';
+    case '23514' when table == 'semi_components':
+      return 'Không lưu được công thức bán thành phẩm: số lượng phải lớn hơn 0 và bán '
+          'thành phẩm không được tự chứa chính nó.';
     case '23514':
       return 'Không lưu được $what vì có giá trị không hợp lệ '
           '(ví dụ số lượng phải lớn hơn 0, hoặc đổi trạng thái không đúng thứ tự).';

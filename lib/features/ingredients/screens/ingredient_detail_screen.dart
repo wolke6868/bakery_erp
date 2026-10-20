@@ -5,11 +5,15 @@ import '../../../core/utils/vietnamese_text.dart';
 import '../../../core/utils/vn_number.dart';
 import '../../../core/widgets/catalog/catalog_widgets.dart';
 import '../../products/data/product_repository.dart';
+import '../../products/widgets/recipe_section.dart';
 import '../data/ingredient_repository.dart';
 import '../models/ingredient.dart';
+import '../widgets/kind_selector.dart';
+import '../widgets/semi_recipe_editor.dart';
 
-/// Chi tiết nguyên liệu: đơn vị, quy đổi, nơi đang dùng (bước 2.3),
-/// Ngừng dùng / Dùng lại, Xóa (chỉ khi chưa có trong công thức / phiếu đi chợ).
+/// Chi tiết nguyên liệu / vật tư / bán thành phẩm: thông tin, (bán thành phẩm)
+/// công thức 1 mẻ + thử tính theo mẻ, nơi đang dùng, Ngừng dùng / Dùng lại,
+/// Xóa (chỉ khi chưa được dùng ở đâu).
 class IngredientDetailScreen extends StatelessWidget {
   const IngredientDetailScreen({super.key, required this.ingredientId});
 
@@ -31,16 +35,25 @@ class IngredientDetailScreen extends StatelessWidget {
   Future<void> _delete(BuildContext context, Ingredient item) async {
     final confirmed = await showConfirmDialog(
       context,
-      title: 'Xóa nguyên liệu "${item.name}"?',
-      message: 'Nguyên liệu sẽ bị xóa hẳn và không khôi phục được.',
+      title: 'Xóa ${item.kind.label.toLowerCase()} "${item.name}"?',
+      message: item.isSemi
+          ? 'Bán thành phẩm và công thức mẻ của nó sẽ bị xóa hẳn, không khôi phục được.'
+          : 'Nguyên liệu sẽ bị xóa hẳn và không khôi phục được.',
       confirmLabel: 'Xóa',
       destructive: true,
     );
-    if (!confirmed) return;
-    await _repo.delete(item.id);
+    if (!confirmed || !context.mounted) return;
+    try {
+      await _repo.delete(item.id);
+    } on StateError catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+      return;
+    }
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Đã xóa nguyên liệu "${item.name}"')),
+        SnackBar(content: Text('Đã xóa "${item.name}"')),
       );
       context.pop();
     }
@@ -66,7 +79,7 @@ class IngredientDetailScreen extends StatelessWidget {
         }
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Nguyên liệu'),
+            title: Text(item.kind.label),
             actions: [
               IconButton(
                 tooltip: 'Sửa',
@@ -106,21 +119,38 @@ class IngredientDetailScreen extends StatelessWidget {
               item.name,
               style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
             ),
-            if (!item.isActive) ...[
-              const SizedBox(height: 4),
-              const Align(alignment: Alignment.centerLeft, child: InactiveChip()),
-            ],
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 6,
+              children: [
+                KindChip(item.kind),
+                if (!item.isActive) const InactiveChip(),
+              ],
+            ),
             const SizedBox(height: 8),
+            InfoRow(icon: kindIcon(item.kind), label: 'Loại', value: kindDescription(item.kind)),
             InfoRow(icon: Icons.straighten, label: 'Đơn vị gốc (dùng trong công thức)', value: item.baseUnit),
-            InfoRow(icon: Icons.shopping_basket, label: 'Đơn vị mua (khi đi chợ)', value: item.purchaseUnit),
-            InfoRow(icon: Icons.swap_horiz, label: 'Quy đổi', value: item.conversionText),
-            const SectionTitle('Dùng trong các bánh'),
-            _ProductsUsing(item: item),
+            if (item.isSemi)
+              InfoRow(icon: Icons.soup_kitchen_outlined, label: 'Mỗi mẻ', value: item.batchYieldText)
+            else ...[
+              InfoRow(icon: Icons.shopping_basket, label: 'Đơn vị mua (khi đi chợ)', value: item.purchaseUnit),
+              InfoRow(icon: Icons.swap_horiz, label: 'Quy đổi', value: item.conversionText),
+            ],
+            if (item.isSemi) ...[
+              const SectionTitle('Công thức 1 mẻ'),
+              RecipeSection(
+                key: ValueKey(item.id),
+                editor: SemiRecipeEditor(storeId: item.storeId, semi: item),
+              ),
+            ],
+            const SectionTitle('Dùng trong'),
+            _UsedIn(item: item),
             const SizedBox(height: 32),
             ActiveDeleteSection(
               isActive: item.isActive,
-              usageCount: usage?.total,
-              inUseHint: 'Nguyên liệu đang dùng trong ${usage?.recipes ?? 0} công thức và '
+              usageCount: usage?.blockingDelete,
+              inUseHint: 'Đang dùng trong ${usage?.recipes ?? 0} công thức bánh/topping, '
+                  '${usage?.semiParents ?? 0} công thức bán thành phẩm và '
                   '${usage?.purchases ?? 0} dòng phiếu đi chợ nên không xóa được. '
                   'Hãy chọn "Ngừng dùng" để ẩn khỏi danh sách.',
               onToggleActive: () => _toggleActive(context, item),
@@ -133,9 +163,9 @@ class IngredientDetailScreen extends StatelessWidget {
   }
 }
 
-/// Danh sách bánh có nguyên liệu này trong công thức (bấm để mở bánh).
-class _ProductsUsing extends StatelessWidget {
-  const _ProductsUsing({required this.item});
+/// Các bánh và bán thành phẩm có nguyên liệu này trong công thức (bấm để mở).
+class _UsedIn extends StatelessWidget {
+  const _UsedIn({required this.item});
 
   final Ingredient item;
 
@@ -144,32 +174,45 @@ class _ProductsUsing extends StatelessWidget {
     final theme = Theme.of(context);
     return StreamBuilder(
       stream: const ProductRepository().watchProductsUsing(item.id),
-      builder: (context, snapshot) {
-        final products = snapshot.data;
-        if (products == null) return const SizedBox.shrink();
-        if (products.isEmpty) {
-          return Text(
-            'Chưa có bánh nào dùng nguyên liệu này.',
-            style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+      builder: (context, productSnap) => StreamBuilder(
+        stream: const IngredientRepository().watchSemisUsing(item.id),
+        builder: (context, semiSnap) {
+          final products = productSnap.data;
+          final semis = semiSnap.data;
+          if (products == null || semis == null) return const SizedBox.shrink();
+          if (products.isEmpty && semis.isEmpty) {
+            return Text(
+              'Chưa có bánh hay bán thành phẩm nào dùng nguyên liệu này.',
+              style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+            );
+          }
+          products.sort((a, b) => compareVietnamese(a.name, b.name));
+          semis.sort((a, b) => compareVietnamese(a.name, b.name));
+          return Card(
+            margin: EdgeInsets.zero,
+            child: Column(
+              children: [
+                for (final p in products)
+                  ListTile(
+                    leading: const Icon(Icons.cake),
+                    title: Text(p.name),
+                    subtitle: Text('Bánh · ${formatVnNumber(p.quantity)} ${item.baseUnit} cho 1 bánh'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.push('/settings/products/${p.id}'),
+                  ),
+                for (final s in semis)
+                  ListTile(
+                    leading: const Icon(Icons.soup_kitchen_outlined),
+                    title: Text(s.name),
+                    subtitle: Text('Bán thành phẩm · ${formatVnNumber(s.quantity)} ${item.baseUnit} cho 1 mẻ'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.push('/settings/ingredients/${s.id}'),
+                  ),
+              ],
+            ),
           );
-        }
-        products.sort((a, b) => compareVietnamese(a.name, b.name));
-        return Card(
-          margin: EdgeInsets.zero,
-          child: Column(
-            children: [
-              for (final p in products)
-                ListTile(
-                  leading: const Icon(Icons.cake),
-                  title: Text(p.name),
-                  subtitle: Text('${formatVnNumber(p.quantity)} ${item.baseUnit} cho 1 bánh'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.push('/settings/products/${p.id}'),
-                ),
-            ],
-          ),
-        );
-      },
+        },
+      ),
     );
   }
 }

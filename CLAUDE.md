@@ -60,6 +60,8 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
   - Server: unique index (store_id, lower(btrim(regexp_replace(name,'\s+',' ','g')) collate "und-x-icu")) – migration 0004. Hai máy offline cùng thêm tên trùng → máy gửi sau bị từ chối (23505), hiện trong "Thay đổi không lưu được".
 - Chi tiết: InfoRow, SectionTitle; cuối màn là ActiveDeleteSection: "Ngừng dùng / Dùng lại" luôn có; nút Xóa CHỈ hiện khi số nơi đang dùng = 0, nếu đang dùng thì ẩn Xóa và hiện gợi ý "Ngừng dùng" (quy tắc 3.2). Xóa luôn qua showConfirmDialog(destructive: true).
 - Ghi dữ liệu: chỉ qua appDb (PowerSync) → chạy offline, tự đồng bộ; id tạo bằng newId(); is_active lưu 0/1; KHÔNG tự set created_at/updated_at (server lo). Helper chung: lib/core/data/catalog_ops.dart (newId, setActiveRow, deleteById).
+- CÔNG THỨC (bánh, bán thành phẩm, sau này topping): dùng RecipeSection (lib/features/products/widgets/recipe_section.dart) + một RecipeEditor riêng (ProductRecipeEditor, SemiRecipeEditor…) mô tả bảng dữ liệu, loại nguyên liệu được chọn, "cho 1 …", cách Thử tính. Bảng chọn nguyên liệu nhóm theo loại (showPickerSheet groupOf). Nhãn loại: KindChip.
+- BỘ TÍNH CÔNG THỨC: lib/core/calc/recipe_calc.dart (hàm thuần calculateRequirements, expandSemi) – MỌI chỗ tính tổng nguyên liệu (Thử tính, Cần mua, giá vốn) PHẢI dùng bộ này, không tự tính lại. Không làm tròn khi tính, chỉ làm tròn khi hiển thị (lib/core/calc/calc_format.dart). Thiếu dữ liệu → CalcResult.issues (hiện cảnh báo, không bỏ qua im lặng). Nạp dữ liệu: lib/core/data/calc_data_repository.dart (loadCalcData / watchCalcData). Hiển thị 3 nhóm: RequirementsView (lib/core/widgets/requirements_view.dart). Unit test: test/core/calc/recipe_calc_test.dart – sửa bộ tính thì phải chạy `flutter test`.
 - Số điện thoại VN: lib/core/utils/phone.dart (normalizeVnPhone, validateVnPhone, formatVnPhone). Gọi điện / Zalo: lib/core/platform/open_url.dart (không cần package).
 
 ## 4. Nghiệp vụ
@@ -78,6 +80,12 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
 - Một nguyên liệu chỉ xuất hiện 1 lần trong 1 công thức (thêm trùng → mở dòng cũ để sửa). Nguyên liệu đã có trong công thức thì khóa đơn vị gốc.
 - Xóa bánh chỉ khi chưa có trong đơn / lượt nấu nào; xóa bánh thì xóa luôn công thức của bánh (1 transaction).
 - Topping: tên, giá cộng thêm, kèm lượng nguyên liệu tiêu hao (topping cũng có BOM).
+- QUYẾT ĐỊNH ĐÃ CHỐT – 3 LOẠI NGUYÊN LIỆU (ingredients.kind, migration 0005):
+  - Nguyên liệu (raw) và Vật tư (packaging: lá chuối, giấy gói, dây buộc…): có đơn vị mua + hệ số. Vật tư nằm CHUNG trong công thức bánh (tính số lượng cần mua + giá vốn) nhưng danh sách đi chợ và báo cáo TÁCH nhóm Nguyên liệu / Vật tư.
+  - Bán thành phẩm (semi: nếp xào, nhân đậu, thịt ướp…): KHÔNG mua ngoài chợ (không có đơn vị mua / hệ số, không vào phiếu đi chợ). Có công thức riêng theo MẺ (bảng semi_components) + "1 mẻ ra bao nhiêu" (batch_yield, theo đơn vị gốc của nó).
+  - Chỉ 1 cấp: thành phần của bán thành phẩm chỉ là Nguyên liệu hoặc Vật tư, không lồng bán thành phẩm, không tự chứa chính nó (trigger BK001/BK002 trên server).
+  - Bánh dùng bán thành phẩm như nguyên liệu bình thường (định lượng cho 1 bánh). Khi tính tổng, app tự BUNG bán thành phẩm ra nguyên liệu thô theo tỷ lệ lượng cần / "1 mẻ ra", và liệt kê "Bán thành phẩm cần làm" kèm số mẻ.
+  - Khóa đổi Loại khi nguyên liệu đã được dùng (công thức, thành phần, phiếu đi chợ, hoặc bán thành phẩm đã có công thức mẻ).
 
 ### 4.3 Đơn hàng
 - Đơn gồm nhiều dòng bánh. Mỗi dòng: bánh gốc, số lượng, giá (sửa được cho bánh đặt riêng), ghi chú riêng, danh sách topping.

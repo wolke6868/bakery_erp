@@ -10,9 +10,12 @@ import '../../../core/widgets/catalog/form_page.dart';
 import '../../stores/data/store_session.dart';
 import '../data/ingredient_repository.dart';
 import '../models/ingredient.dart';
+import '../widgets/kind_selector.dart';
 import '../widgets/unit_field.dart';
 
 /// Thêm nguyên liệu mới ([ingredientId] = null) hoặc sửa nguyên liệu có sẵn.
+/// 3 loại: Nguyên liệu / Vật tư (có đơn vị mua + hệ số) và Bán thành phẩm
+/// (không mua ngoài chợ, có "1 mẻ ra bao nhiêu").
 class IngredientFormScreen extends StatefulWidget {
   const IngredientFormScreen({super.key, required this.session, this.ingredientId, this.initialName});
 
@@ -34,13 +37,15 @@ class _IngredientFormScreenState extends State<IngredientFormScreen> {
   final _baseUnit = TextEditingController();
   final _purchaseUnit = TextEditingController();
   final _factor = TextEditingController();
+  final _batchYield = TextEditingController();
 
   bool _loading = true;
   bool _saving = false;
   String? _storeId;
+  IngredientKind _kind = IngredientKind.raw;
 
-  /// Số công thức đang dùng nguyên liệu này (> 0 thì khóa đơn vị gốc).
-  int _recipeCount = 0;
+  /// Đang được dùng ở đâu (khóa đơn vị gốc / khóa đổi Loại).
+  IngredientUsage? _usage;
 
   /// Nút chọn nhanh: đơn vị mặc định + đơn vị cửa hàng đã dùng.
   List<String> _baseQuick = quickBaseUnits;
@@ -52,6 +57,7 @@ class _IngredientFormScreenState extends State<IngredientFormScreen> {
   DuplicateName? _sameName;
 
   bool get _isEdit => widget.ingredientId != null;
+  bool get _isSemi => _kind == IngredientKind.semi;
 
   @override
   void initState() {
@@ -65,11 +71,13 @@ class _IngredientFormScreenState extends State<IngredientFormScreen> {
       if (row != null) {
         final item = Ingredient.fromRow(row);
         _storeId = row['store_id'] as String?;
+        _kind = item.kind;
         _name.text = item.name;
         _baseUnit.text = item.baseUnit;
         _purchaseUnit.text = item.purchaseUnit;
-        _factor.text = formatVnNumber(item.purchaseFactor);
-        _recipeCount = (await _repo.watchUsage(item.id).first).recipes;
+        _factor.text = item.isSemi ? '' : formatVnNumber(item.purchaseFactor);
+        _batchYield.text = item.batchYield == null ? '' : formatVnNumber(item.batchYield!);
+        _usage = await _repo.getUsage(item.id);
       }
     } else {
       _storeId = widget.session.current?.storeId;
@@ -90,6 +98,7 @@ class _IngredientFormScreenState extends State<IngredientFormScreen> {
     _baseUnit.dispose();
     _purchaseUnit.dispose();
     _factor.dispose();
+    _batchYield.dispose();
     super.dispose();
   }
 
@@ -103,6 +112,7 @@ class _IngredientFormScreenState extends State<IngredientFormScreen> {
       _factor.clear();
       _factorAutoFilled = false;
     }
+    setState(() {}); // cập nhật hậu tố đơn vị của ô "1 mẻ ra"
   }
 
   Future<void> _save() async {
@@ -111,8 +121,9 @@ class _IngredientFormScreenState extends State<IngredientFormScreen> {
     setState(() => _saving = true);
     final name = cleanName(_name.text);
     final baseUnit = cleanName(_baseUnit.text);
-    final purchaseUnit = cleanName(_purchaseUnit.text);
-    final factor = parseVnNumber(_factor.text)!;
+    final purchaseUnit = _isSemi ? null : cleanName(_purchaseUnit.text);
+    final factor = _isSemi ? null : parseVnNumber(_factor.text);
+    final batchYield = _isSemi ? parseVnNumber(_batchYield.text) : null;
     try {
       final same = await _repo.findSameName(storeId, name, excludeId: widget.ingredientId);
       if (same != null) {
@@ -125,22 +136,26 @@ class _IngredientFormScreenState extends State<IngredientFormScreen> {
         await _repo.update(
           id,
           name: name,
+          kind: _kind,
           baseUnit: baseUnit,
           purchaseUnit: purchaseUnit,
           purchaseFactor: factor,
+          batchYield: batchYield,
         );
       } else {
         id = await _repo.insert(
           storeId: storeId,
           name: name,
+          kind: _kind,
           baseUnit: baseUnit,
           purchaseUnit: purchaseUnit,
           purchaseFactor: factor,
+          batchYield: batchYield,
         );
       }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_isEdit ? 'Đã lưu "$name"' : 'Đã thêm nguyên liệu "$name"')),
+        SnackBar(content: Text(_isEdit ? 'Đã lưu "$name"' : 'Đã thêm ${_kind.label.toLowerCase()} "$name"')),
       );
       // Trả về id để màn gọi (ví dụ công thức bánh) chọn sẵn nguyên liệu vừa tạo.
       context.pop(id);
@@ -154,7 +169,7 @@ class _IngredientFormScreenState extends State<IngredientFormScreen> {
     if (_loading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    final theme = Theme.of(context);
+    final usage = _usage;
     return FormPage(
       title: _isEdit ? 'Sửa nguyên liệu' : 'Thêm nguyên liệu',
       formKey: _formKey,
@@ -164,13 +179,13 @@ class _IngredientFormScreenState extends State<IngredientFormScreen> {
         TextFormField(
           controller: _name,
           autofocus: !_isEdit,
-          decoration: const InputDecoration(labelText: 'Tên nguyên liệu *', hintText: 'Ví dụ: Bột mì'),
+          decoration: const InputDecoration(labelText: 'Tên *', hintText: 'Ví dụ: Nếp, Lá chuối, Nếp xào'),
           textCapitalization: TextCapitalization.sentences,
           textInputAction: TextInputAction.next,
           onChanged: (_) {
             if (_sameName != null) setState(() => _sameName = null);
           },
-          validator: (v) => (v == null || v.trim().isEmpty) ? 'Hãy nhập tên nguyên liệu' : null,
+          validator: (v) => (v == null || v.trim().isEmpty) ? 'Hãy nhập tên' : null,
         ),
         if (_sameName case final same?)
           DuplicateNameBox(
@@ -181,16 +196,54 @@ class _IngredientFormScreenState extends State<IngredientFormScreen> {
             onOpen: () => context.push('/settings/ingredients/${same.id}'),
           ),
         formGap,
+        KindSelector(
+          value: _kind,
+          onChanged: (kind) => setState(() => _kind = kind),
+          lockedReason: (usage != null && usage.locksKind) ? usage.kindLockReason : null,
+        ),
+        formGap,
         UnitField(
           controller: _baseUnit,
           label: 'Đơn vị gốc (dùng trong công thức) *',
           quickUnits: _baseQuick,
           onChanged: _onUnitsChanged,
-          lockedReason: _recipeCount > 0
-              ? 'Đang dùng trong $_recipeCount công thức – đổi đơn vị gốc sẽ làm sai công thức.'
+          lockedReason: (usage != null && usage.allRecipes > 0)
+              ? 'Đang dùng trong ${usage.allRecipes} công thức – đổi đơn vị gốc sẽ làm sai công thức.'
               : null,
         ),
         formGap,
+        if (_isSemi) ..._semiFields() else ..._purchaseFields(),
+      ],
+    );
+  }
+
+  /// Bán thành phẩm: "1 mẻ ra [số] [đơn vị gốc]".
+  List<Widget> _semiFields() {
+    final unit = _baseUnit.text.trim();
+    return [
+      TextFormField(
+        controller: _batchYield,
+        decoration: InputDecoration(
+          labelText: '1 mẻ ra bao nhiêu *',
+          prefixText: '1 mẻ ra  ',
+          suffixText: unit.isEmpty ? '(đơn vị gốc)' : unit,
+          helperText: 'Theo đơn vị gốc. Ví dụ 1 mẻ nếp xào ra 5.000 g',
+        ),
+        keyboardType: vnNumberKeyboard,
+        inputFormatters: vnNumberInputFormatters,
+        validator: validatePositiveNumber,
+      ),
+      const SizedBox(height: 16),
+      _ExplainBox(
+        listenable: Listenable.merge([_baseUnit, _batchYield]),
+        text: () => '${batchYieldSentence(parseVnNumber(_batchYield.text), _baseUnit.text)}. '
+            'Bán thành phẩm không mua ngoài chợ – công thức 1 mẻ nhập ở màn chi tiết.',
+      ),
+    ];
+  }
+
+  /// Nguyên liệu / Vật tư: đơn vị mua + hệ số quy đổi.
+  List<Widget> _purchaseFields() => [
         UnitField(
           controller: _purchaseUnit,
           label: 'Đơn vị mua (khi đi chợ) *',
@@ -210,34 +263,39 @@ class _IngredientFormScreenState extends State<IngredientFormScreen> {
           validator: validatePositiveNumber,
         ),
         const SizedBox(height: 16),
-        // Câu giải thích luôn hiện, tự cập nhật khi gõ.
-        ListenableBuilder(
+        _ExplainBox(
           listenable: Listenable.merge([_baseUnit, _purchaseUnit, _factor]),
-          builder: (context, _) => Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.primaryContainer.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.info_outline, color: theme.colorScheme.primary),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    conversionSentence(
-                      _purchaseUnit.text,
-                      parseVnNumber(_factor.text),
-                      _baseUnit.text,
-                    ),
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          text: () => conversionSentence(_purchaseUnit.text, parseVnNumber(_factor.text), _baseUnit.text),
         ),
-      ],
+      ];
+}
+
+/// Câu giải thích luôn hiện dưới form, tự cập nhật khi gõ.
+class _ExplainBox extends StatelessWidget {
+  const _ExplainBox({required this.listenable, required this.text});
+
+  final Listenable listenable;
+  final String Function() text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ListenableBuilder(
+      listenable: listenable,
+      builder: (context, _) => Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.primaryContainer.withValues(alpha: 0.5),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.info_outline, color: theme.colorScheme.primary),
+            const SizedBox(width: 8),
+            Expanded(child: Text(text(), style: theme.textTheme.titleMedium)),
+          ],
+        ),
+      ),
     );
   }
 }

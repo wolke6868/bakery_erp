@@ -32,7 +32,8 @@ streams:
       - SELECT * FROM stores WHERE id IN approved_stores
       - SELECT * FROM store_members WHERE store_id IN approved_stores
       - SELECT * FROM customers WHERE store_id IN approved_stores
-      - SELECT *, CAST(purchase_factor AS REAL) AS purchase_factor FROM ingredients WHERE store_id IN approved_stores
+      - SELECT *, CAST(purchase_factor AS REAL) AS purchase_factor, CAST(batch_yield AS REAL) AS batch_yield FROM ingredients WHERE store_id IN approved_stores
+      - SELECT *, CAST(quantity AS REAL) AS quantity FROM semi_components WHERE store_id IN approved_stores
       - SELECT * FROM products WHERE store_id IN approved_stores
       - SELECT *, CAST(quantity AS REAL) AS quantity FROM product_ingredients WHERE store_id IN approved_stores
       - SELECT * FROM toppings WHERE store_id IN approved_stores

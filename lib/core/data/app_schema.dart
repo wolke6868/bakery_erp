@@ -44,6 +44,16 @@ const appSchema = Schema([
     Column.text('purchase_unit'),
     Column.real('purchase_factor'),
     Column.integer('is_active'),
+    Column.text('kind'), // raw (Nguyên liệu) / packaging (Vật tư) / semi (Bán thành phẩm)
+    Column.real('batch_yield'), // bán thành phẩm: 1 mẻ ra bao nhiêu (đơn vị gốc)
+    ..._ts,
+  ]),
+  // Công thức 1 MẺ bán thành phẩm (định lượng theo đơn vị gốc của thành phần).
+  Table('semi_components', [
+    Column.text('store_id'),
+    Column.text('semi_id'),
+    Column.text('component_id'),
+    Column.real('quantity'),
     ..._ts,
   ]),
   Table('products', [

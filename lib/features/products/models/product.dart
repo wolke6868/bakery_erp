@@ -1,3 +1,4 @@
+import '../../../core/calc/recipe_calc.dart';
 import '../../../core/utils/vn_number.dart';
 
 /// Bánh (bảng products), kèm số nguyên liệu trong công thức.
@@ -34,16 +35,16 @@ class Product {
   String get priceText => formatVnd(price);
 }
 
-/// Một dòng công thức (product_ingredients) kèm thông tin nguyên liệu.
-/// [quantity] là định lượng cho 1 CÁI BÁNH, theo đơn vị gốc.
+/// Một dòng công thức kèm thông tin nguyên liệu. Dùng cho cả công thức bánh
+/// (product_ingredients: định lượng cho 1 CÁI BÁNH) và công thức bán thành phẩm
+/// (semi_components: định lượng cho 1 MẺ). Số lượng theo đơn vị gốc.
 class RecipeLine {
   const RecipeLine({
     required this.id,
     required this.ingredientId,
     required this.ingredientName,
+    required this.kind,
     required this.baseUnit,
-    required this.purchaseUnit,
-    required this.purchaseFactor,
     required this.quantity,
     required this.ingredientActive,
   });
@@ -52,9 +53,8 @@ class RecipeLine {
         id: row['id'] as String,
         ingredientId: row['ingredient_id'] as String,
         ingredientName: row['ingredient_name'] as String? ?? '(nguyên liệu đã bị xóa)',
+        kind: IngredientKind.fromCode(row['kind'] as String?),
         baseUnit: row['base_unit'] as String? ?? '',
-        purchaseUnit: row['purchase_unit'] as String? ?? '',
-        purchaseFactor: (row['purchase_factor'] as num?)?.toDouble() ?? 1,
         quantity: (row['quantity'] as num?)?.toDouble() ?? 0,
         ingredientActive: (row['ingredient_active'] as int? ?? 1) != 0,
       );
@@ -62,17 +62,8 @@ class RecipeLine {
   final String id;
   final String ingredientId;
   final String ingredientName;
+  final IngredientKind kind;
   final String baseUnit;
-  final String purchaseUnit;
-  final double purchaseFactor;
   final double quantity;
   final bool ingredientActive;
-
-  /// "2.550 g ≈ 2,55 kg" cho [count] cái bánh. Cùng đơn vị (hệ số 1) thì bỏ phần ≈.
-  String totalFor(int count) {
-    final total = quantity * count;
-    final base = '${formatVnNumber(total)} $baseUnit';
-    if (purchaseFactor <= 0 || purchaseFactor == 1 || purchaseUnit.trim().isEmpty) return base;
-    return '$base ≈ ${formatVnNumber(total / purchaseFactor)} $purchaseUnit';
-  }
 }

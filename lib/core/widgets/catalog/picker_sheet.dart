@@ -14,6 +14,9 @@ class PickerResult<T> {
 
 /// Bảng chọn trượt từ dưới lên: ô tìm không dấu + danh sách sắp xếp tiếng Việt
 /// + lối tắt "Tạo mới" (không bắt buộc). Trả về null nếu đóng mà không chọn.
+///
+/// [groupOf] (không bắt buộc): chia danh sách thành nhóm có tiêu đề, theo thứ tự
+/// [groupOrder] (nhóm không có trong [groupOrder] xếp cuối).
 Future<PickerResult<T>?> showPickerSheet<T>(
   BuildContext context, {
   required String title,
@@ -21,10 +24,24 @@ Future<PickerResult<T>?> showPickerSheet<T>(
   required String Function(T item) nameOf,
   String Function(T item)? subtitleOf,
   Widget? Function(T item)? trailingOf,
+  String Function(T item)? groupOf,
+  List<String> groupOrder = const [],
   String searchHint = 'Tìm…',
   String emptyText = 'Không có mục nào.',
   String? createLabel,
 }) {
+  int groupIndex(T item) {
+    if (groupOf == null) return 0;
+    final i = groupOrder.indexOf(groupOf(item));
+    return i < 0 ? groupOrder.length : i;
+  }
+
+  final sorted = [...items]
+    ..sort((a, b) {
+      final byGroup = groupIndex(a).compareTo(groupIndex(b));
+      return byGroup != 0 ? byGroup : compareVietnamese(nameOf(a), nameOf(b));
+    });
+
   return showModalBottomSheet<PickerResult<T>>(
     context: context,
     isScrollControlled: true,
@@ -32,10 +49,11 @@ Future<PickerResult<T>?> showPickerSheet<T>(
     useSafeArea: true,
     builder: (context) => _PickerSheet<T>(
       title: title,
-      items: [...items]..sort((a, b) => compareVietnamese(nameOf(a), nameOf(b))),
+      items: sorted,
       nameOf: nameOf,
       subtitleOf: subtitleOf,
       trailingOf: trailingOf,
+      groupOf: groupOf,
       searchHint: searchHint,
       emptyText: emptyText,
       createLabel: createLabel,
@@ -50,6 +68,7 @@ class _PickerSheet<T> extends StatefulWidget {
     required this.nameOf,
     required this.subtitleOf,
     required this.trailingOf,
+    required this.groupOf,
     required this.searchHint,
     required this.emptyText,
     required this.createLabel,
@@ -60,6 +79,7 @@ class _PickerSheet<T> extends StatefulWidget {
   final String Function(T item) nameOf;
   final String Function(T item)? subtitleOf;
   final Widget? Function(T item)? trailingOf;
+  final String Function(T item)? groupOf;
   final String searchHint;
   final String emptyText;
   final String? createLabel;
@@ -77,12 +97,30 @@ class _PickerSheetState<T> extends State<_PickerSheet<T>> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+  /// Danh sách đã lọc, chèn tiêu đề nhóm (String) trước mỗi nhóm.
+  List<Object?> _entries() {
     final visible = widget.items
         .where((item) => matchesSearch(_search.text, texts: [widget.nameOf(item)]))
         .toList();
+    final groupOf = widget.groupOf;
+    if (groupOf == null) return visible;
+    final entries = <Object?>[];
+    String? current;
+    for (final item in visible) {
+      final group = groupOf(item);
+      if (group != current) {
+        entries.add(_Header(group));
+        current = group;
+      }
+      entries.add(item);
+    }
+    return entries;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final entries = _entries();
     return SizedBox(
       // Cao 85% màn hình, chừa chỗ cho bàn phím.
       height: MediaQuery.sizeOf(context).height * 0.85,
@@ -120,13 +158,26 @@ class _PickerSheetState<T> extends State<_PickerSheet<T>> {
               ),
             const Divider(height: 1),
             Expanded(
-              child: visible.isEmpty
+              child: entries.isEmpty
                   ? CatalogEmptyState(icon: Icons.search_off, message: widget.emptyText)
-                  : ListView.separated(
-                      itemCount: visible.length,
-                      separatorBuilder: (_, _) => const Divider(height: 1, indent: 16),
+                  : ListView.builder(
+                      itemCount: entries.length,
                       itemBuilder: (context, i) {
-                        final item = visible[i];
+                        final entry = entries[i];
+                        if (entry is _Header) {
+                          return Container(
+                            color: theme.colorScheme.surfaceContainerHighest,
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                            child: Text(
+                              entry.title,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: theme.colorScheme.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          );
+                        }
+                        final item = entry as T;
                         final subtitle = widget.subtitleOf?.call(item);
                         return ListTile(
                           minTileHeight: 56,
@@ -143,4 +194,9 @@ class _PickerSheetState<T> extends State<_PickerSheet<T>> {
       ),
     );
   }
+}
+
+class _Header {
+  const _Header(this.title);
+  final String title;
 }

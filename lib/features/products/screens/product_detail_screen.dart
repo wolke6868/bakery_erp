@@ -5,6 +5,7 @@ import '../../../core/widgets/catalog/catalog_widgets.dart';
 import '../../stores/data/store_session.dart';
 import '../data/product_repository.dart';
 import '../models/product.dart';
+import '../widgets/product_recipe_editor.dart';
 import '../widgets/recipe_section.dart';
 
 /// Chi tiết bánh: giá, mô tả, "Công thức cho 1 bánh" (thêm / sửa / sao chép / thử tính),
@@ -121,7 +122,10 @@ class ProductDetailScreen extends StatelessWidget {
         InfoRow(icon: Icons.sell, label: 'Giá bán', value: product.priceText),
         InfoRow(icon: Icons.notes, label: 'Mô tả', value: product.description),
         const SectionTitle('Công thức cho 1 bánh'),
-        RecipeSection(storeId: storeId, product: product),
+        RecipeSection(
+          key: ValueKey(product.id),
+          editor: ProductRecipeEditor(storeId: storeId, product: product),
+        ),
         const SizedBox(height: 32),
         StreamBuilder(
           stream: _repo.watchUsage(product.id),

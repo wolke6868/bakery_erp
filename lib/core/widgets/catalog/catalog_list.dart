@@ -22,7 +22,11 @@ class CatalogList<T> extends StatefulWidget {
     required this.emptyIcon,
     required this.onAdd,
     this.searchPhonesOf,
+    this.filters = const [],
   });
+
+  /// Bộ lọc phụ (không bắt buộc), hiện thành hàng nút "Tất cả / …" dưới ô tìm.
+  final List<CatalogFilter<T>> filters;
 
   final Stream<List<T>> stream;
   final String Function(T item) nameOf;
@@ -49,6 +53,9 @@ class _CatalogListState<T> extends State<CatalogList<T>> {
   final _search = TextEditingController();
   ActiveFilter _filter = ActiveFilter.active;
 
+  /// Bộ lọc phụ đang chọn (null = Tất cả).
+  CatalogFilter<T>? _extra;
+
   @override
   void dispose() {
     _search.dispose();
@@ -59,6 +66,7 @@ class _CatalogListState<T> extends State<CatalogList<T>> {
     final query = _search.text;
     return all
         .where((item) => _filter.matches(widget.isActiveOf(item)))
+        .where((item) => _extra?.test(item) ?? true)
         .where(
           (item) => matchesSearch(
             query,
@@ -90,6 +98,24 @@ class _CatalogListState<T> extends State<CatalogList<T>> {
             onFilterChanged: (f) => setState(() => _filter = f),
             onChanged: (_) => setState(() {}),
           ),
+          if (widget.filters.isNotEmpty)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Row(
+                children: [
+                  for (final f in [null, ...widget.filters])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(f?.label ?? 'Tất cả'),
+                        selected: _extra == f,
+                        onSelected: (_) => setState(() => _extra = f),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           Expanded(
             child: StreamBuilder(
               stream: widget.stream,
@@ -119,6 +145,13 @@ class _CatalogListState<T> extends State<CatalogList<T>> {
       ),
     );
   }
+}
+
+/// Một lựa chọn của bộ lọc phụ trong [CatalogList].
+class CatalogFilter<T> {
+  const CatalogFilter(this.label, this.test);
+  final String label;
+  final bool Function(T item) test;
 }
 
 /// Một dòng trong danh sách danh mục: chữ cái đầu trong vòng tròn, tên (kèm nhãn
