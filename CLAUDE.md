@@ -127,7 +127,8 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
 0. Chuẩn bị (Git, GitHub, file này) ✅ XONG
 1. Nền móng: Supabase + PowerSync, đăng nhập, cửa hàng, duyệt thành viên. Làm bản thử offline trên Safari & Chrome trước.
    ✅ HOÀN THÀNH (khung 4 tab, đã dọn bản thử, đã chạy 0003, đã test điện thoại thật).
-2. Danh mục ← ĐANG LÀM (2.1 Khách hàng = mẫu chuẩn màn danh mục)
+2. Danh mục ✅ XONG PHẦN CODE (2.1 Khách hàng, 2.2 Nguyên liệu, 2.3 Bánh + công thức, 2.3b Vật tư + bán thành phẩm + bộ tính công thức, 2.4 Topping, ô số VnNumberField).
+   ← ĐANG LÀM bước 2.5: test tổng Giai đoạn 2 trên điện thoại.
 3. Đơn hàng + thanh toán
 4. Đợt bánh + lượt nấu + giao bánh
 5. Đi chợ + lời lỗ
