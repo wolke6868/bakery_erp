@@ -1,10 +1,12 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/screens/login_screen.dart';
 import '../../features/auth/screens/register_screen.dart';
 import '../../features/batches/screens/batches_tab.dart';
+import '../../features/customers/screens/customer_detail_screen.dart';
+import '../../features/customers/screens/customer_form_screen.dart';
 import '../../features/customers/screens/customers_tab.dart';
 import '../../features/orders/screens/orders_tab.dart';
 import '../../features/settings/screens/settings_tab.dart';
@@ -19,6 +21,9 @@ import '../shell/app_shell.dart';
 /// Đường dẫn 4 tab của khung app chính.
 const _tabPaths = ['/orders', '/batches', '/customers', '/settings'];
 
+/// Navigator gốc: màn chi tiết / form mở trên đây để che thanh tab.
+final _rootNavigatorKey = GlobalKey<NavigatorState>();
+
 /// Điều hướng của app.
 /// - Chưa đăng nhập → /login (hoặc /register).
 /// - Đã đăng nhập, chưa có cửa hàng đang làm việc → / : StoreGate
@@ -27,6 +32,7 @@ const _tabPaths = ['/orders', '/batches', '/customers', '/settings'];
 /// Tự chạy lại khi trạng thái đăng nhập hoặc cửa hàng đổi.
 GoRouter createRouter(AuthRepository auth, StoreSession session) {
   return GoRouter(
+    navigatorKey: _rootNavigatorKey,
     initialLocation: '/',
     refreshListenable: Listenable.merge([auth, session]),
     redirect: (context, state) {
@@ -60,7 +66,34 @@ GoRouter createRouter(AuthRepository auth, StoreSession session) {
           ),
           StatefulShellBranch(
             routes: [
-              GoRoute(path: '/customers', builder: (context, state) => const CustomersTab()),
+              GoRoute(
+                path: '/customers',
+                builder: (context, state) => CustomersTab(session: session),
+                routes: [
+                  // Mở toàn màn hình (đè lên thanh tab), có nút quay lại.
+                  GoRoute(
+                    path: 'new',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => CustomerFormScreen(session: session),
+                  ),
+                  GoRoute(
+                    path: ':id',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) =>
+                        CustomerDetailScreen(customerId: state.pathParameters['id']!),
+                    routes: [
+                      GoRoute(
+                        path: 'edit',
+                        parentNavigatorKey: _rootNavigatorKey,
+                        builder: (context, state) => CustomerFormScreen(
+                          session: session,
+                          customerId: state.pathParameters['id'],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ],
           ),
           StatefulShellBranch(

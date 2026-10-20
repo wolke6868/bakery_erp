@@ -39,14 +39,21 @@ String rejectionTitle(String table, String op) {
   return '$action ${tableLabel(table)}';
 }
 
-/// Giải thích vì sao server từ chối.
+/// Giải thích vì sao server từ chối. [data] = dữ liệu đã gửi (để nêu tên cụ thể).
 String explainRejection({
   required String table,
   required String op,
   required String code,
   required String message,
+  Map<String, dynamic>? data,
 }) {
   final what = tableLabel(table);
+  // Trùng tên danh mục (unique index ở migration 0004).
+  if (code == '23505' && _catalogTables.contains(table)) {
+    final name = data?['name'] as String?;
+    final named = name == null || name.isEmpty ? '' : ' "$name"';
+    return 'Tên $what$named đã có người khác thêm trước – hãy đổi tên khác.';
+  }
   switch (code) {
     case '23503':
       if (op == 'DELETE') {

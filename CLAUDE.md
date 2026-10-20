@@ -46,6 +46,18 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
 ### 3.3 Quy ước giao diện
 - Theme dùng chung ở lib/core/theme/app_theme.dart (nâu ấm, font Inter, nút cao 52).
 - Không ép nút rộng vô hạn trong theme (không dùng Size.fromHeight / double.infinity cho minimumSize), vì nút nằm trong Row hoặc hộp thoại sẽ lỗi bố cục. Màn nào cần nút rộng hết màn thì tự bọc SizedBox(width: double.infinity).
+- Màn chi tiết / form mở trên navigator gốc (parentNavigatorKey: _rootNavigatorKey) để che thanh tab, có nút quay lại.
+
+#### Mẫu chuẩn màn danh mục (theo lib/features/customers/ – làm y hệt cho Bánh, Nguyên liệu, Topping…)
+- Cấu trúc: models/<x>.dart (fromRow) · data/<x>_repository.dart (watchAll(storeId), watchOne(id), watch<Usage>Count, insert, update, setActive, delete) · screens/<x>_tab|list, <x>_detail_screen, <x>_form_screen.
+- Danh sách: SearchFilterBar (lib/core/widgets/catalog/) luôn ở trên = ô tìm + lọc Đang dùng / Đã ngừng. Tìm KHÔNG cần dấu bằng matchesSearch (lib/core/utils/vietnamese_text.dart); sắp xếp tên bằng compareVietnamese. Lọc / tìm / sắp xếp làm trong Dart trên luồng appDb.watch của cả cửa hàng. Dòng đã ngừng có InactiveChip. Danh sách trống dùng CatalogEmptyState. Nút "+" nổi để thêm (chừa padding dưới 96).
+- Form thêm/sửa: FormPage (nút Lưu to dưới cùng) + TextFormField có validator; khoảng cách formGap. Cảnh báo (ví dụ trùng SĐT) chỉ cảnh báo, không chặn lưu, trừ khi nghiệp vụ yêu cầu.
+- KHÔNG TRÙNG TÊN (customers, products, ingredients, toppings; trong cùng cửa hàng, tính cả dòng đã ngừng): so sau khi bỏ khoảng trắng đầu/cuối, gộp nhiều khoảng trắng, không phân biệt hoa thường, CÓ phân biệt dấu ("An" ≠ "Ân").
+  - App: lưu tên qua cleanName(); khi bấm Lưu gọi findDuplicateName() (lib/core/data/catalog_ops.dart, so bằng nameKey()) → trùng thì CHẶN lưu và hiện DuplicateNameBox (nút mở dòng trùng, gợi ý "Dùng lại" nếu dòng đó đã ngừng, gợi ý đặt tên phân biệt).
+  - Server: unique index (store_id, lower(btrim(regexp_replace(name,'\s+',' ','g')) collate "und-x-icu")) – migration 0004. Hai máy offline cùng thêm tên trùng → máy gửi sau bị từ chối (23505), hiện trong "Thay đổi không lưu được".
+- Chi tiết: InfoRow, SectionTitle; cuối màn là ActiveDeleteSection: "Ngừng dùng / Dùng lại" luôn có; nút Xóa CHỈ hiện khi số nơi đang dùng = 0, nếu đang dùng thì ẩn Xóa và hiện gợi ý "Ngừng dùng" (quy tắc 3.2). Xóa luôn qua showConfirmDialog(destructive: true).
+- Ghi dữ liệu: chỉ qua appDb (PowerSync) → chạy offline, tự đồng bộ; id tạo bằng newId(); is_active lưu 0/1; KHÔNG tự set created_at/updated_at (server lo). Helper chung: lib/core/data/catalog_ops.dart (newId, setActiveRow, deleteById).
+- Số điện thoại VN: lib/core/utils/phone.dart (normalizeVnPhone, validateVnPhone, formatVnPhone). Gọi điện / Zalo: lib/core/platform/open_url.dart (không cần package).
 
 ## 4. Nghiệp vụ
 ### 4.1 Cửa hàng & người dùng
@@ -98,9 +110,8 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
 ## 6. Lộ trình
 0. Chuẩn bị (Git, GitHub, file này) ✅ XONG
 1. Nền móng: Supabase + PowerSync, đăng nhập, cửa hàng, duyệt thành viên. Làm bản thử offline trên Safari & Chrome trước.
-   ✅ XONG phần code (tới bước 1.7a: khung 4 tab, đã dọn bản thử).
-   Còn bước 1.7b: dọn server (triển khai sync-streams.yaml mới rồi chạy migration 0003_drop_test_notes.sql) + test trên điện thoại thật.
-2. Danh mục ← BƯỚC TIẾP THEO: Giai đoạn 2 – Danh mục
+   ✅ HOÀN THÀNH (khung 4 tab, đã dọn bản thử, đã chạy 0003, đã test điện thoại thật).
+2. Danh mục ← ĐANG LÀM (2.1 Khách hàng = mẫu chuẩn màn danh mục)
 3. Đơn hàng + thanh toán
 4. Đợt bánh + lượt nấu + giao bánh
 5. Đi chợ + lời lỗ

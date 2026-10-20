@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../data/app_database.dart';
@@ -85,6 +87,7 @@ class SyncRejectionsScreen extends StatelessWidget {
               final op = row['op'] as String? ?? '';
               final code = row['error_code'] as String? ?? '';
               final message = row['error_message'] as String? ?? '';
+              final data = _decode(row['op_data'] as String?);
               return Card(
                 margin: EdgeInsets.zero,
                 child: Padding(
@@ -97,7 +100,15 @@ class SyncRejectionsScreen extends StatelessWidget {
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: 4),
-                      Text(explainRejection(table: table, op: op, code: code, message: message)),
+                      Text(
+                        explainRejection(
+                          table: table,
+                          op: op,
+                          code: code,
+                          message: message,
+                          data: data,
+                        ),
+                      ),
                       const SizedBox(height: 8),
                       Text(
                         'Mã lỗi $code · ${_formatTime(row['created_at'] as String?)}',
@@ -132,4 +143,15 @@ String _formatTime(String? iso) {
   if (t == null) return '';
   String two(int n) => n.toString().padLeft(2, '0');
   return '${two(t.hour)}:${two(t.minute)} ${two(t.day)}/${two(t.month)}/${t.year}';
+}
+
+/// Dữ liệu đã gửi (JSON) → Map; lỗi định dạng thì bỏ qua.
+Map<String, dynamic>? _decode(String? json) {
+  if (json == null) return null;
+  try {
+    final value = jsonDecode(json);
+    return value is Map<String, dynamic> ? value : null;
+  } on FormatException {
+    return null;
+  }
 }
