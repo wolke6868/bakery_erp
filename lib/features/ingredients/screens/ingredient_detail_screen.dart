@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/utils/vietnamese_text.dart';
+import '../../../core/utils/vn_number.dart';
 import '../../../core/widgets/catalog/catalog_widgets.dart';
+import '../../products/data/product_repository.dart';
 import '../data/ingredient_repository.dart';
 import '../models/ingredient.dart';
 
@@ -111,14 +114,8 @@ class IngredientDetailScreen extends StatelessWidget {
             InfoRow(icon: Icons.straighten, label: 'Đơn vị gốc (dùng trong công thức)', value: item.baseUnit),
             InfoRow(icon: Icons.shopping_basket, label: 'Đơn vị mua (khi đi chợ)', value: item.purchaseUnit),
             InfoRow(icon: Icons.swap_horiz, label: 'Quy đổi', value: item.conversionText),
-            const SectionTitle('Dùng trong các bánh / topping'),
-            Text(
-              usage == null || usage.recipes == 0
-                  ? 'Chưa có công thức nào dùng nguyên liệu này.'
-                  : 'Đang dùng trong ${usage.recipes} công thức. Danh sách chi tiết sẽ hiện '
-                      'khi có màn Công thức (bước 2.3).',
-              style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-            ),
+            const SectionTitle('Dùng trong các bánh'),
+            _ProductsUsing(item: item),
             const SizedBox(height: 32),
             ActiveDeleteSection(
               isActive: item.isActive,
@@ -130,6 +127,47 @@ class IngredientDetailScreen extends StatelessWidget {
               onDelete: () => _delete(context, item),
             ),
           ],
+        );
+      },
+    );
+  }
+}
+
+/// Danh sách bánh có nguyên liệu này trong công thức (bấm để mở bánh).
+class _ProductsUsing extends StatelessWidget {
+  const _ProductsUsing({required this.item});
+
+  final Ingredient item;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return StreamBuilder(
+      stream: const ProductRepository().watchProductsUsing(item.id),
+      builder: (context, snapshot) {
+        final products = snapshot.data;
+        if (products == null) return const SizedBox.shrink();
+        if (products.isEmpty) {
+          return Text(
+            'Chưa có bánh nào dùng nguyên liệu này.',
+            style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+          );
+        }
+        products.sort((a, b) => compareVietnamese(a.name, b.name));
+        return Card(
+          margin: EdgeInsets.zero,
+          child: Column(
+            children: [
+              for (final p in products)
+                ListTile(
+                  leading: const Icon(Icons.cake),
+                  title: Text(p.name),
+                  subtitle: Text('${formatVnNumber(p.quantity)} ${item.baseUnit} cho 1 bánh'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/settings/products/${p.id}'),
+                ),
+            ],
+          ),
         );
       },
     );

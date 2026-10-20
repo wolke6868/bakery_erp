@@ -49,6 +49,7 @@ class _SettingsTabState extends State<SettingsTab> {
               loggingOut: _loggingOut,
               onMembers: () => context.push('/members'),
               onIngredients: () => context.push('/settings/ingredients'),
+              onProducts: () => context.push('/settings/products'),
               onSwitchStore: () => showStoreSwitcher(context, widget.session),
               onAddStore: () => context.push('/stores/add'),
               onLogout: _logout,
@@ -77,6 +78,7 @@ class SettingsView extends StatelessWidget {
     required this.loggingOut,
     required this.onMembers,
     required this.onIngredients,
+    required this.onProducts,
     required this.onSwitchStore,
     required this.onAddStore,
     required this.onLogout,
@@ -91,6 +93,7 @@ class SettingsView extends StatelessWidget {
   final bool loggingOut;
   final VoidCallback onMembers;
   final VoidCallback onIngredients;
+  final VoidCallback onProducts;
   final VoidCallback onSwitchStore;
   final VoidCallback onAddStore;
   final VoidCallback onLogout;
@@ -102,7 +105,13 @@ class SettingsView extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 8),
       children: [
         const _SectionHeader('Danh mục'),
-        const _ComingSoonTile(icon: Icons.cake, title: 'Bánh'),
+        ListTile(
+          leading: const Icon(Icons.cake),
+          title: const Text('Bánh'),
+          subtitle: const Text('Giá bán và công thức'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: onProducts,
+        ),
         ListTile(
           leading: const Icon(Icons.egg),
           title: const Text('Nguyên liệu'),

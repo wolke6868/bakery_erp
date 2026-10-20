@@ -74,6 +74,9 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
 - Khách hàng: tên, SĐT, địa chỉ. Mọi đơn bắt buộc có khách.
 - Bánh: tên, giá bán, mô tả. Nguyên liệu: tên, đơn vị gốc (dùng trong công thức: g, ml, quả…), đơn vị mua (kg, hộp…) và hệ số quy đổi (1 đơn vị mua = bao nhiêu đơn vị gốc). Phiếu đi chợ nhập theo đơn vị mua và lưu lại hệ số lúc mua.
 - Công thức (BOM): lượng nguyên liệu cho 1 bánh.
+- QUYẾT ĐỊNH ĐÃ CHỐT: công thức nhập định lượng nguyên liệu cho 1 CÁI BÁNH, theo ĐƠN VỊ GỐC của nguyên liệu. App tự nhân theo số lượng bánh khi tính (Cần mua, Thử tính, giá vốn...). Topping cũng vậy: định lượng cho 1 PHẦN topping.
+- Một nguyên liệu chỉ xuất hiện 1 lần trong 1 công thức (thêm trùng → mở dòng cũ để sửa). Nguyên liệu đã có trong công thức thì khóa đơn vị gốc.
+- Xóa bánh chỉ khi chưa có trong đơn / lượt nấu nào; xóa bánh thì xóa luôn công thức của bánh (1 transaction).
 - Topping: tên, giá cộng thêm, kèm lượng nguyên liệu tiêu hao (topping cũng có BOM).
 
 ### 4.3 Đơn hàng

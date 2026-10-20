@@ -19,12 +19,8 @@ class FormPage extends StatelessWidget {
   final bool saving;
   final String saveLabel;
 
-  /// Bộ gõ tiếng Việt kiểu gạch chân (Telex của Windows, bàn phím điện thoại) có thể
-  /// còn chữ đang gõ dở khi bấm Lưu. Bỏ chọn ô trước để trình duyệt chốt chữ,
-  /// đợi 1 khung hình rồi mới đọc dữ liệu.
   Future<void> _commitTypingThenSave() async {
-    FocusManager.instance.primaryFocus?.unfocus();
-    await WidgetsBinding.instance.endOfFrame;
+    await commitTyping();
     onSave();
   }
 
@@ -70,3 +66,11 @@ class FormPage extends StatelessWidget {
 
 /// Khoảng cách chuẩn giữa các ô trong form.
 const formGap = SizedBox(height: 16);
+
+/// Gọi TRƯỚC khi đọc chữ trong ô để lưu (dùng cho mọi nút Lưu, kể cả trong hộp thoại).
+/// Bộ gõ tiếng Việt kiểu gạch chân (Telex của Windows, bàn phím điện thoại) có thể
+/// còn chữ đang gõ dở: bỏ chọn ô để trình duyệt chốt chữ, đợi 1 khung hình.
+Future<void> commitTyping() async {
+  FocusManager.instance.primaryFocus?.unfocus();
+  await WidgetsBinding.instance.endOfFrame;
+}

@@ -14,10 +14,13 @@ import '../widgets/unit_field.dart';
 
 /// Thêm nguyên liệu mới ([ingredientId] = null) hoặc sửa nguyên liệu có sẵn.
 class IngredientFormScreen extends StatefulWidget {
-  const IngredientFormScreen({super.key, required this.session, this.ingredientId});
+  const IngredientFormScreen({super.key, required this.session, this.ingredientId, this.initialName});
 
   final StoreSession session;
   final String? ingredientId;
+
+  /// Tên điền sẵn khi thêm mới (ví dụ chữ đang tìm trong bảng chọn nguyên liệu).
+  final String? initialName;
 
   @override
   State<IngredientFormScreen> createState() => _IngredientFormScreenState();
@@ -70,6 +73,7 @@ class _IngredientFormScreenState extends State<IngredientFormScreen> {
       }
     } else {
       _storeId = widget.session.current?.storeId;
+      _name.text = widget.initialName ?? '';
     }
     final storeId = _storeId;
     if (storeId != null) {
@@ -115,16 +119,18 @@ class _IngredientFormScreenState extends State<IngredientFormScreen> {
         if (mounted) setState(() => _sameName = same);
         return;
       }
+      final String id;
       if (_isEdit) {
+        id = widget.ingredientId!;
         await _repo.update(
-          widget.ingredientId!,
+          id,
           name: name,
           baseUnit: baseUnit,
           purchaseUnit: purchaseUnit,
           purchaseFactor: factor,
         );
       } else {
-        await _repo.insert(
+        id = await _repo.insert(
           storeId: storeId,
           name: name,
           baseUnit: baseUnit,
@@ -136,7 +142,8 @@ class _IngredientFormScreenState extends State<IngredientFormScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(_isEdit ? 'Đã lưu "$name"' : 'Đã thêm nguyên liệu "$name"')),
       );
-      context.pop();
+      // Trả về id để màn gọi (ví dụ công thức bánh) chọn sẵn nguyên liệu vừa tạo.
+      context.pop(id);
     } finally {
       if (mounted) setState(() => _saving = false);
     }

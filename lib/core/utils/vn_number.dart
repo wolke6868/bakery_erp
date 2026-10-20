@@ -71,3 +71,34 @@ final vnNumberInputFormatters = <TextInputFormatter>[
 
 /// Bàn phím số có dấu phẩy/chấm trên điện thoại.
 const vnNumberKeyboard = TextInputType.numberWithOptions(decimal: true);
+
+// ---------------------------------------------------------------------------
+// Tiền VND (số nguyên, không có phần lẻ).
+// ---------------------------------------------------------------------------
+
+/// Đọc số tiền: chỉ lấy chữ số ("150.000" → 150000). Trống → null.
+int? parseVnd(String? input) {
+  final digits = (input ?? '').replaceAll(RegExp(r'\D'), '');
+  return digits.isEmpty ? null : int.tryParse(digits);
+}
+
+/// Kiểm tra ô tiền: số nguyên ≥ 0.
+String? validateVnd(String? input, {bool required = true}) {
+  final value = parseVnd(input);
+  if (value == null) return required ? 'Hãy nhập số tiền' : null;
+  if (value >= 1000000000000) return 'Số tiền quá lớn';
+  return null;
+}
+
+/// Ô tiền: chỉ nhận chữ số, tự thêm dấu chấm ngăn nghìn khi gõ ("150000" → "150.000").
+class VndInputFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    var digits = newValue.text.replaceAll(RegExp(r'\D'), '');
+    if (digits.isEmpty) return TextEditingValue.empty;
+    digits = digits.replaceFirst(RegExp(r'^0+(?=\d)'), '');
+    if (digits.length > 13) digits = digits.substring(0, 13);
+    final text = formatVnNumber(int.parse(digits), maxDecimals: 0);
+    return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+  }
+}

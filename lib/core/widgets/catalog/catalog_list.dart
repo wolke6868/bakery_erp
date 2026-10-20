@@ -131,11 +131,15 @@ class CatalogTile extends StatelessWidget {
     required this.onTap,
     this.subtitle,
     this.leadingIcon,
+    this.badges = const [],
   });
 
   final String name;
   final bool isActive;
   final String? subtitle;
+
+  /// Nhãn nhỏ hiện dưới dòng phụ (ví dụ "Chưa có công thức").
+  final List<Widget> badges;
 
   /// Biểu tượng thay cho chữ cái đầu (không bắt buộc).
   final IconData? leadingIcon;
@@ -165,11 +169,43 @@ class CatalogTile extends StatelessWidget {
           if (!isActive) ...[const SizedBox(width: 8), const InactiveChip()],
         ],
       ),
-      subtitle: (subtitle == null || subtitle!.isEmpty)
-          ? null
-          : Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: _buildSubtitle(),
       trailing: const Icon(Icons.chevron_right),
       onTap: onTap,
+    );
+  }
+
+  Widget? _buildSubtitle() {
+    final text = (subtitle == null || subtitle!.isEmpty)
+        ? null
+        : Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis);
+    if (badges.isEmpty) return text;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ?text,
+        const SizedBox(height: 4),
+        Wrap(spacing: 6, runSpacing: 4, children: badges),
+      ],
+    );
+  }
+}
+
+/// Nhãn cảnh báo màu cam (ví dụ "Chưa có công thức", "Nguyên liệu đã ngừng dùng").
+class WarningChip extends StatelessWidget {
+  const WarningChip(this.label, {super.key});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: Colors.orange.shade100,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(label, style: TextStyle(fontSize: 12, color: Colors.orange.shade900)),
     );
   }
 }

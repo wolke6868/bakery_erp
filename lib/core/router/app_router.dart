@@ -12,6 +12,9 @@ import '../../features/ingredients/screens/ingredient_detail_screen.dart';
 import '../../features/ingredients/screens/ingredient_form_screen.dart';
 import '../../features/ingredients/screens/ingredients_screen.dart';
 import '../../features/orders/screens/orders_tab.dart';
+import '../../features/products/screens/product_detail_screen.dart';
+import '../../features/products/screens/product_form_screen.dart';
+import '../../features/products/screens/products_screen.dart';
 import '../../features/settings/screens/settings_tab.dart';
 import '../../features/stores/data/store_session.dart';
 import '../../features/stores/screens/add_store_screen.dart';
@@ -106,6 +109,36 @@ GoRouter createRouter(AuthRepository auth, StoreSession session) {
                 builder: (context, state) => SettingsTab(auth: auth, session: session),
                 routes: [
                   GoRoute(
+                    path: 'products',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => ProductsScreen(session: session),
+                    routes: [
+                      GoRoute(
+                        path: 'new',
+                        parentNavigatorKey: _rootNavigatorKey,
+                        builder: (context, state) => ProductFormScreen(session: session),
+                      ),
+                      GoRoute(
+                        path: ':id',
+                        parentNavigatorKey: _rootNavigatorKey,
+                        builder: (context, state) => ProductDetailScreen(
+                          session: session,
+                          productId: state.pathParameters['id']!,
+                        ),
+                        routes: [
+                          GoRoute(
+                            path: 'edit',
+                            parentNavigatorKey: _rootNavigatorKey,
+                            builder: (context, state) => ProductFormScreen(
+                              session: session,
+                              productId: state.pathParameters['id'],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  GoRoute(
                     path: 'ingredients',
                     parentNavigatorKey: _rootNavigatorKey,
                     builder: (context, state) => IngredientsScreen(session: session),
@@ -113,7 +146,11 @@ GoRouter createRouter(AuthRepository auth, StoreSession session) {
                       GoRoute(
                         path: 'new',
                         parentNavigatorKey: _rootNavigatorKey,
-                        builder: (context, state) => IngredientFormScreen(session: session),
+                        // extra = tên điền sẵn (từ bảng chọn nguyên liệu của công thức).
+                        builder: (context, state) => IngredientFormScreen(
+                          session: session,
+                          initialName: state.extra as String?,
+                        ),
                       ),
                       GoRoute(
                         path: ':id',
