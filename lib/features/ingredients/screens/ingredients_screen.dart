@@ -1,0 +1,59 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/widgets/catalog/catalog_list.dart';
+import '../../stores/data/store_session.dart';
+import '../data/ingredient_repository.dart';
+import '../models/ingredient.dart';
+
+/// Danh mục Nguyên liệu (Menu & Cài đặt → Danh mục → Nguyên liệu).
+/// Theo mẫu chuẩn màn danh mục (CLAUDE.md 3.3).
+class IngredientsScreen extends StatefulWidget {
+  const IngredientsScreen({super.key, required this.session});
+
+  final StoreSession session;
+
+  @override
+  State<IngredientsScreen> createState() => _IngredientsScreenState();
+}
+
+class _IngredientsScreenState extends State<IngredientsScreen> {
+  static const _repo = IngredientRepository();
+
+  String? _storeId;
+  Stream<List<Ingredient>>? _stream;
+
+  Stream<List<Ingredient>> _streamFor(String storeId) {
+    if (storeId != _storeId || _stream == null) {
+      _storeId = storeId;
+      _stream = _repo.watchAll(storeId);
+    }
+    return _stream!;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = widget.session.current;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Nguyên liệu')),
+      body: store == null
+          ? const SizedBox.shrink()
+          : CatalogList<Ingredient>(
+              stream: _streamFor(store.storeId),
+              nameOf: (i) => i.name,
+              isActiveOf: (i) => i.isActive,
+              searchTextsOf: (i) => [i.name],
+              entityLabel: 'nguyên liệu',
+              searchHint: 'Tìm nguyên liệu',
+              emptyIcon: Icons.egg_outlined,
+              onAdd: () => context.push('/settings/ingredients/new'),
+              itemBuilder: (context, i) => CatalogTile(
+                name: i.name,
+                isActive: i.isActive,
+                subtitle: i.unitSummary,
+                onTap: () => context.push('/settings/ingredients/${i.id}'),
+              ),
+            ),
+    );
+  }
+}

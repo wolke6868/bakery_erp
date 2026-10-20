@@ -8,6 +8,9 @@ import '../../features/batches/screens/batches_tab.dart';
 import '../../features/customers/screens/customer_detail_screen.dart';
 import '../../features/customers/screens/customer_form_screen.dart';
 import '../../features/customers/screens/customers_tab.dart';
+import '../../features/ingredients/screens/ingredient_detail_screen.dart';
+import '../../features/ingredients/screens/ingredient_form_screen.dart';
+import '../../features/ingredients/screens/ingredients_screen.dart';
 import '../../features/orders/screens/orders_tab.dart';
 import '../../features/settings/screens/settings_tab.dart';
 import '../../features/stores/data/store_session.dart';
@@ -101,6 +104,36 @@ GoRouter createRouter(AuthRepository auth, StoreSession session) {
               GoRoute(
                 path: '/settings',
                 builder: (context, state) => SettingsTab(auth: auth, session: session),
+                routes: [
+                  GoRoute(
+                    path: 'ingredients',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => IngredientsScreen(session: session),
+                    routes: [
+                      GoRoute(
+                        path: 'new',
+                        parentNavigatorKey: _rootNavigatorKey,
+                        builder: (context, state) => IngredientFormScreen(session: session),
+                      ),
+                      GoRoute(
+                        path: ':id',
+                        parentNavigatorKey: _rootNavigatorKey,
+                        builder: (context, state) =>
+                            IngredientDetailScreen(ingredientId: state.pathParameters['id']!),
+                        routes: [
+                          GoRoute(
+                            path: 'edit',
+                            parentNavigatorKey: _rootNavigatorKey,
+                            builder: (context, state) => IngredientFormScreen(
+                              session: session,
+                              ingredientId: state.pathParameters['id'],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ],
           ),
