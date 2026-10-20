@@ -50,6 +50,7 @@ class _SettingsTabState extends State<SettingsTab> {
               onMembers: () => context.push('/members'),
               onIngredients: () => context.push('/settings/ingredients'),
               onProducts: () => context.push('/settings/products'),
+              onToppings: () => context.push('/settings/toppings'),
               onSwitchStore: () => showStoreSwitcher(context, widget.session),
               onAddStore: () => context.push('/stores/add'),
               onLogout: _logout,
@@ -79,6 +80,7 @@ class SettingsView extends StatelessWidget {
     required this.onMembers,
     required this.onIngredients,
     required this.onProducts,
+    required this.onToppings,
     required this.onSwitchStore,
     required this.onAddStore,
     required this.onLogout,
@@ -94,6 +96,7 @@ class SettingsView extends StatelessWidget {
   final VoidCallback onMembers;
   final VoidCallback onIngredients;
   final VoidCallback onProducts;
+  final VoidCallback onToppings;
   final VoidCallback onSwitchStore;
   final VoidCallback onAddStore;
   final VoidCallback onLogout;
@@ -118,7 +121,13 @@ class SettingsView extends StatelessWidget {
           trailing: const Icon(Icons.chevron_right),
           onTap: onIngredients,
         ),
-        const _ComingSoonTile(icon: Icons.icecream, title: 'Topping'),
+        ListTile(
+          leading: const Icon(Icons.add_circle_outline),
+          title: const Text('Topping'),
+          subtitle: const Text('Giá cộng thêm, dùng cho mọi bánh'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: onToppings,
+        ),
         const Divider(),
         const _SectionHeader('Cửa hàng'),
         if (isOwner)
@@ -194,23 +203,6 @@ class _SectionHeader extends StatelessWidget {
           fontWeight: FontWeight.w700,
         ),
       ),
-    );
-  }
-}
-
-class _ComingSoonTile extends StatelessWidget {
-  const _ComingSoonTile({required this.icon, required this.title});
-
-  final IconData icon;
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListTile(
-      leading: Icon(icon),
-      title: Text(title),
-      trailing: const Chip(label: Text('Sắp có'), visualDensity: VisualDensity.compact),
-      enabled: false,
     );
   }
 }

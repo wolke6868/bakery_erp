@@ -41,6 +41,7 @@ class ProductRepository {
         '(SELECT count(*) FROM product_ingredients pi WHERE pi.product_id = p.id) AS recipe_count '
         'FROM products p WHERE p.store_id = ?',
         parameters: [storeId],
+        triggerOnTables: const ['products', 'product_ingredients'],
       )
       .map((rows) => rows.map(Product.fromRow).toList());
 
@@ -50,6 +51,7 @@ class ProductRepository {
         'SELECT p.*, (SELECT count(*) FROM product_ingredients pi WHERE pi.product_id = p.id) '
         'AS recipe_count FROM products p WHERE p.id = ?',
         parameters: [id],
+        triggerOnTables: const ['products', 'product_ingredients'],
       )
       .map((rows) => rows.isEmpty ? null : Product.fromRow(rows.first));
 
@@ -61,11 +63,12 @@ class ProductRepository {
         'FROM product_ingredients pi LEFT JOIN ingredients i ON i.id = pi.ingredient_id '
         'WHERE pi.product_id = ?',
         parameters: [productId],
+        triggerOnTables: const ['product_ingredients', 'ingredients'],
       )
       .map((rows) => rows.map(RecipeLine.fromRow).toList());
 
   Stream<ProductUsage> watchUsage(String id) => appDb
-      .watch(_usageSql, parameters: [id, id])
+      .watch(_usageSql, parameters: [id, id], triggerOnTables: const ['order_items', 'cooking_round_items'])
       .map((rows) => ProductUsage(
             orderLines: rows.first['order_lines'] as int? ?? 0,
             cookingLines: rows.first['cooking_lines'] as int? ?? 0,
@@ -77,6 +80,7 @@ class ProductRepository {
         'SELECT p.id, p.name, pi.quantity FROM product_ingredients pi '
         'JOIN products p ON p.id = pi.product_id WHERE pi.ingredient_id = ?',
         parameters: [ingredientId],
+        triggerOnTables: const ['product_ingredients', 'products'],
       )
       .map((rows) => rows
           .map((r) => ProductUsingIngredient(

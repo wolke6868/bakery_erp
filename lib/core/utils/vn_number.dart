@@ -1,5 +1,3 @@
-import 'package:flutter/services.dart';
-
 // Số kiểu Việt Nam: dấu chấm ngăn hàng nghìn, dấu phẩy là phần lẻ.
 // Dùng chung cho số lượng (công thức, đi chợ), hệ số quy đổi và tiền.
 
@@ -63,15 +61,6 @@ String? validatePositiveNumber(String? input, {int maxDecimals = 3, bool require
   return null;
 }
 
-/// Chỉ cho gõ số, dấu chấm và dấu phẩy.
-final vnNumberInputFormatters = <TextInputFormatter>[
-  FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-  LengthLimitingTextInputFormatter(16),
-];
-
-/// Bàn phím số có dấu phẩy/chấm trên điện thoại.
-const vnNumberKeyboard = TextInputType.numberWithOptions(decimal: true);
-
 // ---------------------------------------------------------------------------
 // Tiền VND (số nguyên, không có phần lẻ).
 // ---------------------------------------------------------------------------
@@ -90,15 +79,11 @@ String? validateVnd(String? input, {bool required = true}) {
   return null;
 }
 
-/// Ô tiền: chỉ nhận chữ số, tự thêm dấu chấm ngăn nghìn khi gõ ("150000" → "150.000").
-class VndInputFormatter extends TextInputFormatter {
-  @override
-  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
-    var digits = newValue.text.replaceAll(RegExp(r'\D'), '');
-    if (digits.isEmpty) return TextEditingValue.empty;
-    digits = digits.replaceFirst(RegExp(r'^0+(?=\d)'), '');
-    if (digits.length > 13) digits = digits.substring(0, 13);
-    final text = formatVnNumber(int.parse(digits), maxDecimals: 0);
-    return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
-  }
+/// Dạng "số thuần" dùng KHI ĐANG GÕ: không có dấu chấm ngăn nghìn, phần lẻ dùng dấu phẩy.
+/// 35000 → "35000"; 25000.5 → "25000,5"; 0.5 → "0,5".
+String formatVnNumberRaw(num value, {int maxDecimals = 3}) {
+  final fixed = value.toStringAsFixed(maxDecimals);
+  if (!fixed.contains('.')) return fixed;
+  final trimmed = fixed.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
+  return trimmed.replaceAll('.', ',');
 }

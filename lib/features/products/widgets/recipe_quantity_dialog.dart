@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/utils/vn_number.dart';
 import '../../../core/widgets/catalog/form_page.dart';
+import '../../../core/widgets/vn_number_field.dart';
 
 /// Kết quả hộp nhập số lượng: lưu số lượng mới, hoặc xóa dòng.
 class QuantityResult {
@@ -77,16 +78,13 @@ class _QuantityDialogState extends State<_QuantityDialog> {
       title: Text(widget.ingredientName),
       content: Form(
         key: _formKey,
-        child: TextFormField(
+        child: VnNumberField(
           controller: _quantity,
+          kind: VnNumberKind.decimal,
           autofocus: true,
-          decoration: InputDecoration(
-            labelText: 'Số lượng ${widget.perLabel}',
-            suffixText: widget.baseUnit,
-            helperText: 'Theo đơn vị gốc (${widget.baseUnit}), tối đa 3 số lẻ',
-          ),
-          keyboardType: vnNumberKeyboard,
-          inputFormatters: vnNumberInputFormatters,
+          labelText: 'Số lượng ${widget.perLabel}',
+          unitLabel: widget.baseUnit,
+          helperText: 'Theo đơn vị gốc (${widget.baseUnit}), tối đa 3 số lẻ',
           validator: validatePositiveNumber,
           onFieldSubmitted: (_) => _save(),
         ),

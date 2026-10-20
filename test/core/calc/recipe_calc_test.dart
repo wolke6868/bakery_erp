@@ -194,4 +194,74 @@ void main() {
     expect(IngredientKind.fromCode('packaging').label, 'Vật tư');
     expect(IngredientKind.fromCode(null), IngredientKind.raw);
   });
+
+  group('topping', () {
+    /// Bánh tét + topping "Thêm trứng muối" (1 phần = 1 quả), "Thêm nếp xào"
+    /// (1 phần = 100 g nếp xào – bán thành phẩm) và "Gói giấy kiếng" (chỉ cộng tiền).
+    CalcData withToppings() {
+      final base = banhTetData();
+      const trungMuoi = CalcIngredient(
+        id: 'trung_muoi', name: 'Trứng muối', kind: IngredientKind.raw,
+        baseUnit: 'quả', purchaseUnit: 'quả', purchaseFactor: 1);
+      return CalcData(
+        ingredients: {...base.ingredients, trungMuoi.id: trungMuoi},
+        productRecipes: base.productRecipes,
+        semiRecipes: base.semiRecipes,
+        toppingRecipes: {
+          'them_trung_muoi': const [CalcComponent('trung_muoi', 1)],
+          'them_nep_xao': const [CalcComponent('nep_xao', 100)],
+        },
+      );
+    }
+
+    test('100 bánh tét, 20 bánh có 2 phần "Thêm trứng muối" → thêm 40 quả trứng muối', () {
+      final result = calculateRequirements(withToppings(), lines: const [
+        CalcLine('banh_tet', 80),
+        CalcLine('banh_tet', 20, toppings: [CalcToppingPortion('them_trung_muoi', 2)]),
+      ]);
+      expect(show(result.raw), {
+        'Muối': '500 g ≈ 0,5 kg',
+        'Nếp': '50.000 g ≈ 50 kg',
+        'Nước cốt dừa': '20.000 ml ≈ 20 lít',
+        'Trứng muối': '40 quả',
+      });
+      expect(show(result.packaging), {
+        'Dây buộc': '200 sợi ≈ 2 cuộn',
+        'Lá chuối': '400 lá ≈ 8 bó',
+      });
+      expect(formatSemiTotal(result.semis.single), '50.000 g ≈ 10 mẻ');
+      expect(result.issues, isEmpty);
+    });
+
+    test('topping dùng bán thành phẩm cũng được bung ra nguyên liệu thô', () {
+      // 10 bánh, mỗi bánh 3 phần "Thêm nếp xào" (100 g/phần) = 3.000 g nếp xào thêm.
+      final result = calculateRequirements(withToppings(), lines: const [
+        CalcLine('banh_tet', 10, toppings: [CalcToppingPortion('them_nep_xao', 3)]),
+      ]);
+      // Nếp xào: 10 × 500 + 10 × 3 × 100 = 8.000 g = 1,6 mẻ → nếp 8.000 g.
+      expect(formatSemiTotal(result.semis.single), '8.000 g ≈ 1,6 mẻ');
+      expect(show(result.raw)['Nếp'], '8.000 g ≈ 8 kg');
+    });
+
+    test('topping không có công thức = chỉ cộng tiền: không thêm nguyên liệu, không báo lỗi', () {
+      final result = calculateRequirements(withToppings(), lines: const [
+        CalcLine('banh_tet', 10, toppings: [CalcToppingPortion('goi_giay_kieng', 1)]),
+      ]);
+      final plain = calculateRequirements(withToppings(), products: {'banh_tet': 10});
+      expect(show(result.raw), show(plain.raw));
+      expect(result.issues, isEmpty);
+    });
+
+    test('thử tính riêng topping theo số phần', () {
+      final result = calculateRequirements(withToppings(), toppings: {'them_trung_muoi': 15});
+      expect(show(result.raw), {'Trứng muối': '15 quả'});
+    });
+
+    test('dòng có số bánh = 0 thì bỏ qua cả topping', () {
+      final result = calculateRequirements(withToppings(), lines: const [
+        CalcLine('banh_tet', 0, toppings: [CalcToppingPortion('them_trung_muoi', 2)]),
+      ]);
+      expect(result.isEmpty, isTrue);
+    });
+  });
 }

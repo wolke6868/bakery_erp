@@ -3,6 +3,8 @@
 //
 // Quy tắc (CLAUDE.md 4.2):
 // - Công thức bánh: định lượng cho 1 CÁI BÁNH, theo đơn vị gốc của nguyên liệu.
+// - Công thức topping: định lượng cho 1 PHẦN. Tổng phần = số phần mỗi bánh × số bánh.
+//   Topping không có công thức = chỉ cộng tiền (không phải lỗi).
 // - Bán thành phẩm (semi): công thức theo 1 MẺ + "1 mẻ ra" (batchYield, theo đơn vị gốc
 //   của nó). Chỉ 1 cấp: thành phần là Nguyên liệu hoặc Vật tư.
 // - Khi tính tổng, bán thành phẩm được BUNG ra nguyên liệu thô theo tỷ lệ
@@ -70,6 +72,7 @@ class CalcData {
     required this.ingredients,
     this.productRecipes = const {},
     this.semiRecipes = const {},
+    this.toppingRecipes = const {},
   });
 
   final Map<String, CalcIngredient> ingredients;
@@ -79,6 +82,25 @@ class CalcData {
 
   /// semiId → công thức cho 1 mẻ.
   final Map<String, List<CalcComponent>> semiRecipes;
+
+  /// toppingId → công thức cho 1 phần topping (không có = topping chỉ cộng tiền).
+  final Map<String, List<CalcComponent>> toppingRecipes;
+}
+
+/// Topping trên 1 dòng bánh: [portionsPerItem] phần cho MỖI cái bánh.
+class CalcToppingPortion {
+  const CalcToppingPortion(this.toppingId, this.portionsPerItem);
+  final String toppingId;
+  final num portionsPerItem;
+}
+
+/// Một dòng bánh (ví dụ 1 dòng trong đơn): [count] cái [productId], mỗi cái kèm [toppings].
+/// Tổng phần topping = số phần mỗi bánh × số bánh.
+class CalcLine {
+  const CalcLine(this.productId, this.count, {this.toppings = const []});
+  final String productId;
+  final num count;
+  final List<CalcToppingPortion> toppings;
 }
 
 /// Tổng 1 nguyên liệu / vật tư.
@@ -180,9 +202,15 @@ class CalcResult {
 
 /// Tính tổng nguyên liệu cho các bánh ([products]: productId → số bánh) và/hoặc
 /// lượng bán thành phẩm cần làm trực tiếp ([semis]: semiId → lượng theo đơn vị gốc).
+///
+/// [lines]: các dòng bánh kèm topping (dùng cho đơn hàng / đợt bánh).
+/// [products]: cách viết gọn khi không có topping (productId → số bánh).
+/// [toppings]: số phần topping tính riêng (toppingId → số phần), dùng cho Thử tính của topping.
 CalcResult calculateRequirements(
   CalcData data, {
+  List<CalcLine> lines = const [],
   Map<String, num> products = const {},
+  Map<String, num> toppings = const {},
   Map<String, num> semis = const {},
 }) {
   final materials = <String, double>{};
@@ -202,20 +230,40 @@ CalcResult calculateRequirements(
     }
   }
 
-  // 1. Công thức bánh × số bánh.
-  products.forEach((productId, count) {
+  void addProduct(String productId, num count) {
     if (count <= 0) return;
     for (final c in data.productRecipes[productId] ?? const <CalcComponent>[]) {
       addNeed(c.ingredientId, c.quantity * count);
     }
-  });
+  }
 
-  // 2. Bán thành phẩm cần làm trực tiếp.
+  void addTopping(String toppingId, num portions) {
+    if (portions <= 0) return;
+    // Topping không có công thức = chỉ cộng tiền, không tốn nguyên liệu (không phải lỗi).
+    for (final c in data.toppingRecipes[toppingId] ?? const <CalcComponent>[]) {
+      addNeed(c.ingredientId, c.quantity * portions);
+    }
+  }
+
+  // 1. Công thức bánh × số bánh; topping = số phần mỗi bánh × số bánh.
+  for (final line in lines) {
+    addProduct(line.productId, line.count);
+    if (line.count <= 0) continue;
+    for (final t in line.toppings) {
+      addTopping(t.toppingId, t.portionsPerItem * line.count);
+    }
+  }
+  products.forEach(addProduct);
+
+  // 2. Topping tính riêng theo số phần.
+  toppings.forEach(addTopping);
+
+  // 3. Bán thành phẩm cần làm trực tiếp.
   semis.forEach((semiId, quantity) {
     if (quantity > 0) addNeed(semiId, quantity.toDouble());
   });
 
-  // 3. Bung bán thành phẩm (1 cấp) ra nguyên liệu thô / vật tư.
+  // 4. Bung bán thành phẩm (1 cấp) ra nguyên liệu thô / vật tư.
   semiNeeds.forEach((semiId, quantity) {
     final semi = data.ingredients[semiId]!;
     final recipe = data.semiRecipes[semiId] ?? const <CalcComponent>[];

@@ -17,6 +17,9 @@ import '../../features/products/screens/product_form_screen.dart';
 import '../../features/products/screens/products_screen.dart';
 import '../../features/settings/screens/settings_tab.dart';
 import '../../features/stores/data/store_session.dart';
+import '../../features/toppings/screens/topping_detail_screen.dart';
+import '../../features/toppings/screens/topping_form_screen.dart';
+import '../../features/toppings/screens/toppings_screen.dart';
 import '../../features/stores/screens/add_store_screen.dart';
 import '../../features/stores/screens/create_store_screen.dart';
 import '../../features/stores/screens/join_store_screen.dart';
@@ -108,6 +111,34 @@ GoRouter createRouter(AuthRepository auth, StoreSession session) {
                 path: '/settings',
                 builder: (context, state) => SettingsTab(auth: auth, session: session),
                 routes: [
+                  GoRoute(
+                    path: 'toppings',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => ToppingsScreen(session: session),
+                    routes: [
+                      GoRoute(
+                        path: 'new',
+                        parentNavigatorKey: _rootNavigatorKey,
+                        builder: (context, state) => ToppingFormScreen(session: session),
+                      ),
+                      GoRoute(
+                        path: ':id',
+                        parentNavigatorKey: _rootNavigatorKey,
+                        builder: (context, state) =>
+                            ToppingDetailScreen(toppingId: state.pathParameters['id']!),
+                        routes: [
+                          GoRoute(
+                            path: 'edit',
+                            parentNavigatorKey: _rootNavigatorKey,
+                            builder: (context, state) => ToppingFormScreen(
+                              session: session,
+                              toppingId: state.pathParameters['id'],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                   GoRoute(
                     path: 'products',
                     parentNavigatorKey: _rootNavigatorKey,

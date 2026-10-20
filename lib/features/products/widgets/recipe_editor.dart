@@ -35,6 +35,10 @@ abstract class RecipeEditor {
   /// Thử tính cho [count] bánh / mẻ.
   CalcResult calculate(CalcData data, int count);
 
+  /// Câu xám khi công thức trống (ví dụ topping "chỉ cộng tiền").
+  /// null = hiện nhãn cam "Chưa có công thức" (thiếu công thức là vấn đề).
+  String? get emptyRecipeText => null;
+
   /// Nút "Sao chép công thức từ ..." (null = không có nút).
   String? get copyLabel => null;
   Future<void> copyFromOther(BuildContext context, List<RecipeLine> lines) async {}

@@ -7,6 +7,7 @@ import '../../../core/utils/vietnamese_text.dart';
 import '../../../core/utils/vn_number.dart';
 import '../../../core/widgets/catalog/catalog_widgets.dart';
 import '../../../core/widgets/catalog/form_page.dart';
+import '../../../core/widgets/vn_number_field.dart';
 import '../../stores/data/store_session.dart';
 import '../data/ingredient_repository.dart';
 import '../models/ingredient.dart';
@@ -221,16 +222,13 @@ class _IngredientFormScreenState extends State<IngredientFormScreen> {
   List<Widget> _semiFields() {
     final unit = _baseUnit.text.trim();
     return [
-      TextFormField(
+      VnNumberField(
         controller: _batchYield,
-        decoration: InputDecoration(
-          labelText: '1 mẻ ra bao nhiêu *',
-          prefixText: '1 mẻ ra  ',
-          suffixText: unit.isEmpty ? '(đơn vị gốc)' : unit,
-          helperText: 'Theo đơn vị gốc. Ví dụ 1 mẻ nếp xào ra 5.000 g',
-        ),
-        keyboardType: vnNumberKeyboard,
-        inputFormatters: vnNumberInputFormatters,
+        kind: VnNumberKind.decimal,
+        labelText: '1 mẻ ra bao nhiêu *',
+        prefixText: '1 mẻ ra  ',
+        unitLabel: unit.isEmpty ? '(đơn vị gốc)' : unit,
+        helperText: 'Theo đơn vị gốc. Ví dụ 1 mẻ nếp xào ra 5.000 g',
         validator: validatePositiveNumber,
       ),
       const SizedBox(height: 16),
@@ -251,14 +249,12 @@ class _IngredientFormScreenState extends State<IngredientFormScreen> {
           onChanged: _onUnitsChanged,
         ),
         formGap,
-        TextFormField(
+        VnNumberField(
           controller: _factor,
-          decoration: const InputDecoration(
-            labelText: 'Hệ số quy đổi *',
-            helperText: '1 đơn vị mua bằng bao nhiêu đơn vị gốc',
-          ),
-          keyboardType: vnNumberKeyboard,
-          inputFormatters: vnNumberInputFormatters,
+          kind: VnNumberKind.decimal,
+          labelText: 'Hệ số quy đổi *',
+          unitLabel: _baseUnit.text.trim(),
+          helperText: '1 đơn vị mua bằng bao nhiêu đơn vị gốc',
           onChanged: (_) => _factorAutoFilled = false,
           validator: validatePositiveNumber,
         ),

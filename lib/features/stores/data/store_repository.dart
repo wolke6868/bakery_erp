@@ -56,6 +56,7 @@ class StoreRepository {
             'JOIN stores s ON s.id = m.store_id '
             "WHERE m.store_id = ? AND m.user_id = ? AND m.status = 'approved'",
             parameters: [storeId, _userId],
+            triggerOnTables: const ['store_members', 'stores'],
           )
           .firstWhere((rows) => rows.isNotEmpty)
           .timeout(_syncTimeout);

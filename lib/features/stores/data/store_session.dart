@@ -122,6 +122,7 @@ class StoreSession extends ChangeNotifier {
             'FROM store_members m LEFT JOIN stores s ON s.id = m.store_id '
             'WHERE m.user_id = ? ORDER BY m.created_at',
             parameters: [userId],
+            triggerOnTables: const ['store_members', 'stores'],
           )
           .listen((rows) {
             _memberships = rows.map(Membership.fromRow).toList();

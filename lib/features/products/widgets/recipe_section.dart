@@ -57,9 +57,14 @@ class _RecipeSectionState extends State<RecipeSection> {
         Text(_editor.intro, style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
         const SizedBox(height: 8),
         if (lines.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
-            child: Align(alignment: Alignment.centerLeft, child: WarningChip('Chưa có công thức')),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: _editor.emptyRecipeText == null
+                ? const Align(alignment: Alignment.centerLeft, child: WarningChip('Chưa có công thức'))
+                : Text(
+                    _editor.emptyRecipeText!,
+                    style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontStyle: FontStyle.italic),
+                  ),
           ),
         for (final line in lines) _LineTile(line: line, data: data, onTap: () => _editLine(line)),
         const SizedBox(height: 8),

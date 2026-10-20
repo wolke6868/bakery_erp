@@ -7,6 +7,7 @@ import '../../../core/utils/vietnamese_text.dart';
 import '../../../core/utils/vn_number.dart';
 import '../../../core/widgets/catalog/catalog_widgets.dart';
 import '../../../core/widgets/catalog/form_page.dart';
+import '../../../core/widgets/vn_number_field.dart';
 import '../../stores/data/store_session.dart';
 import '../data/product_repository.dart';
 import '../models/product.dart';
@@ -134,16 +135,12 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
             onOpen: () => context.push('/settings/products/${same.id}'),
           ),
         formGap,
-        TextFormField(
+        VnNumberField(
           controller: _price,
-          decoration: InputDecoration(
-            labelText: 'Giá bán *',
-            hintText: 'Ví dụ: 150.000',
-            suffixText: 'đ',
-            helperText: _isEdit ? 'Đổi giá không ảnh hưởng các đơn đã tạo' : null,
-          ),
-          keyboardType: TextInputType.number,
-          inputFormatters: [VndInputFormatter()],
+          kind: VnNumberKind.money,
+          labelText: 'Giá bán *',
+          hintText: 'Ví dụ: 150000',
+          helperText: _isEdit ? 'Đổi giá không ảnh hưởng các đơn đã tạo' : null,
           textInputAction: TextInputAction.next,
           validator: (v) => validateVnd(v),
         ),

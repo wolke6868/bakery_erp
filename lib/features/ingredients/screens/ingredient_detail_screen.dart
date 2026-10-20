@@ -6,6 +6,7 @@ import '../../../core/utils/vn_number.dart';
 import '../../../core/widgets/catalog/catalog_widgets.dart';
 import '../../products/data/product_repository.dart';
 import '../../products/widgets/recipe_section.dart';
+import '../../toppings/data/topping_repository.dart';
 import '../data/ingredient_repository.dart';
 import '../models/ingredient.dart';
 import '../widgets/kind_selector.dart';
@@ -52,9 +53,7 @@ class IngredientDetailScreen extends StatelessWidget {
       return;
     }
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Đã xóa "${item.name}"')),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã xóa "${item.name}"')));
       context.pop();
     }
   }
@@ -115,25 +114,20 @@ class IngredientDetailScreen extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              item.name,
-              style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
-            ),
+            Text(item.name, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
             const SizedBox(height: 4),
-            Wrap(
-              spacing: 6,
-              children: [
-                KindChip(item.kind),
-                if (!item.isActive) const InactiveChip(),
-              ],
-            ),
+            Wrap(spacing: 6, children: [KindChip(item.kind), if (!item.isActive) const InactiveChip()]),
             const SizedBox(height: 8),
             InfoRow(icon: kindIcon(item.kind), label: 'Loại', value: kindDescription(item.kind)),
             InfoRow(icon: Icons.straighten, label: 'Đơn vị gốc (dùng trong công thức)', value: item.baseUnit),
             if (item.isSemi)
               InfoRow(icon: Icons.soup_kitchen_outlined, label: 'Mỗi mẻ', value: item.batchYieldText)
             else ...[
-              InfoRow(icon: Icons.shopping_basket, label: 'Đơn vị mua (khi đi chợ)', value: item.purchaseUnit),
+              InfoRow(
+                icon: Icons.shopping_basket,
+                label: 'Đơn vị mua (khi đi chợ)',
+                value: item.purchaseUnit,
+              ),
               InfoRow(icon: Icons.swap_horiz, label: 'Quy đổi', value: item.conversionText),
             ],
             if (item.isSemi) ...[
@@ -149,7 +143,8 @@ class IngredientDetailScreen extends StatelessWidget {
             ActiveDeleteSection(
               isActive: item.isActive,
               usageCount: usage?.blockingDelete,
-              inUseHint: 'Đang dùng trong ${usage?.recipes ?? 0} công thức bánh/topping, '
+              inUseHint:
+                  'Đang dùng trong ${usage?.recipes ?? 0} công thức bánh/topping, '
                   '${usage?.semiParents ?? 0} công thức bán thành phẩm và '
                   '${usage?.purchases ?? 0} dòng phiếu đi chợ nên không xóa được. '
                   'Hãy chọn "Ngừng dùng" để ẩn khỏi danh sách.',
@@ -176,42 +171,57 @@ class _UsedIn extends StatelessWidget {
       stream: const ProductRepository().watchProductsUsing(item.id),
       builder: (context, productSnap) => StreamBuilder(
         stream: const IngredientRepository().watchSemisUsing(item.id),
-        builder: (context, semiSnap) {
-          final products = productSnap.data;
-          final semis = semiSnap.data;
-          if (products == null || semis == null) return const SizedBox.shrink();
-          if (products.isEmpty && semis.isEmpty) {
-            return Text(
-              'Chưa có bánh hay bán thành phẩm nào dùng nguyên liệu này.',
-              style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+        builder: (context, semiSnap) => StreamBuilder(
+          stream: const ToppingRepository().watchToppingsUsing(item.id),
+          builder: (context, toppingSnap) {
+            final products = productSnap.data;
+            final semis = semiSnap.data;
+            final toppings = toppingSnap.data;
+            if (products == null || semis == null || toppings == null) return const SizedBox.shrink();
+            if (products.isEmpty && semis.isEmpty && toppings.isEmpty) {
+              return Text(
+                'Chưa có bánh, topping hay bán thành phẩm nào dùng nguyên liệu này.',
+                style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+              );
+            }
+            products.sort((a, b) => compareVietnamese(a.name, b.name));
+            semis.sort((a, b) => compareVietnamese(a.name, b.name));
+            toppings.sort((a, b) => compareVietnamese(a.name, b.name));
+            return Card(
+              margin: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  for (final p in products)
+                    ListTile(
+                      leading: const Icon(Icons.cake),
+                      title: Text(p.name),
+                      subtitle: Text('Bánh · ${formatVnNumber(p.quantity)} ${item.baseUnit} cho 1 bánh'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/settings/products/${p.id}'),
+                    ),
+                  for (final s in semis)
+                    ListTile(
+                      leading: const Icon(Icons.soup_kitchen_outlined),
+                      title: Text(s.name),
+                      subtitle: Text(
+                        'Bán thành phẩm · ${formatVnNumber(s.quantity)} ${item.baseUnit} cho 1 mẻ',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/settings/ingredients/${s.id}'),
+                    ),
+                  for (final t in toppings)
+                    ListTile(
+                      leading: const Icon(Icons.add_circle_outline),
+                      title: Text(t.name),
+                      subtitle: Text('Topping · ${formatVnNumber(t.quantity)} ${item.baseUnit} cho 1 phần'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/settings/toppings/${t.id}'),
+                    ),
+                ],
+              ),
             );
-          }
-          products.sort((a, b) => compareVietnamese(a.name, b.name));
-          semis.sort((a, b) => compareVietnamese(a.name, b.name));
-          return Card(
-            margin: EdgeInsets.zero,
-            child: Column(
-              children: [
-                for (final p in products)
-                  ListTile(
-                    leading: const Icon(Icons.cake),
-                    title: Text(p.name),
-                    subtitle: Text('Bánh · ${formatVnNumber(p.quantity)} ${item.baseUnit} cho 1 bánh'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => context.push('/settings/products/${p.id}'),
-                  ),
-                for (final s in semis)
-                  ListTile(
-                    leading: const Icon(Icons.soup_kitchen_outlined),
-                    title: Text(s.name),
-                    subtitle: Text('Bán thành phẩm · ${formatVnNumber(s.quantity)} ${item.baseUnit} cho 1 mẻ'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => context.push('/settings/ingredients/${s.id}'),
-                  ),
-              ],
-            ),
-          );
-        },
+          },
+        ),
       ),
     );
   }

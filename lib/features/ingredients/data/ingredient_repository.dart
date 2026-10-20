@@ -69,23 +69,28 @@ class IngredientRepository {
       '(SELECT count(*) FROM purchase_items WHERE ingredient_id = ?) AS purchases, '
       '(SELECT count(*) FROM semi_components WHERE semi_id = ?) AS own_components';
 
+  // Truy vấn nhiều bảng: khai báo rõ bảng cần theo dõi để danh sách luôn tự cập nhật
+  // (không phụ thuộc PowerSync tự đoán bằng EXPLAIN – có thể sai trên web).
+  static const _listTables = ['ingredients', 'semi_components'];
+  static const _usageTables = ['product_ingredients', 'topping_ingredients', 'semi_components', 'purchase_items'];
+
   static const _listSql = 'SELECT i.id, i.store_id, i.name, i.base_unit, i.purchase_unit, i.purchase_factor, '
       'i.kind, i.batch_yield, i.is_active, '
       '(SELECT count(*) FROM semi_components sc WHERE sc.semi_id = i.id) AS semi_component_count '
       'FROM ingredients i';
 
   Stream<List<Ingredient>> watchAll(String storeId) => appDb
-      .watch('$_listSql WHERE i.store_id = ?', parameters: [storeId])
+      .watch('$_listSql WHERE i.store_id = ?', parameters: [storeId], triggerOnTables: _listTables)
       .map((rows) => rows.map(Ingredient.fromRow).toList());
 
   /// Một nguyên liệu (null nếu đã bị xóa).
   Stream<Ingredient?> watchOne(String id) => appDb
-      .watch('$_listSql WHERE i.id = ?', parameters: [id])
+      .watch('$_listSql WHERE i.id = ?', parameters: [id], triggerOnTables: _listTables)
       .map((rows) => rows.isEmpty ? null : Ingredient.fromRow(rows.first));
 
   /// Đang dùng ở đâu (tự cập nhật).
   Stream<IngredientUsage> watchUsage(String id) =>
-      appDb.watch(_usageSql, parameters: [id, id, id, id, id]).map((rows) => _usage(rows.first));
+      appDb.watch(_usageSql, parameters: [id, id, id, id, id], triggerOnTables: _usageTables).map((rows) => _usage(rows.first));
 
   Future<IngredientUsage> getUsage(String id) async =>
       _usage(await appDb.get(_usageSql, [id, id, id, id, id]));
@@ -103,6 +108,7 @@ class IngredientRepository {
         'SELECT i.id, i.name, sc.quantity FROM semi_components sc '
         'JOIN ingredients i ON i.id = sc.semi_id WHERE sc.component_id = ?',
         parameters: [ingredientId],
+        triggerOnTables: const ['semi_components', 'ingredients'],
       )
       .map((rows) => rows
           .map((r) => SemiUsingIngredient(
@@ -221,6 +227,7 @@ class IngredientRepository {
         'FROM semi_components sc LEFT JOIN ingredients i ON i.id = sc.component_id '
         'WHERE sc.semi_id = ?',
         parameters: [semiId],
+        triggerOnTables: const ['semi_components', 'ingredients'],
       )
       .map((rows) => rows.map(RecipeLine.fromRow).toList());
 

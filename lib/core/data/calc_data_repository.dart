@@ -12,6 +12,10 @@ Future<CalcData> loadCalcData(String storeId) async {
     'SELECT product_id, ingredient_id, quantity FROM product_ingredients WHERE store_id = ?',
     [storeId],
   );
+  final toppingRows = await appDb.getAll(
+    'SELECT topping_id, ingredient_id, quantity FROM topping_ingredients WHERE store_id = ?',
+    [storeId],
+  );
   final semiRows = await appDb.getAll(
     'SELECT semi_id, component_id, quantity FROM semi_components WHERE store_id = ?',
     [storeId],
@@ -20,6 +24,12 @@ Future<CalcData> loadCalcData(String storeId) async {
   final productRecipes = <String, List<CalcComponent>>{};
   for (final r in productRows) {
     productRecipes.putIfAbsent(r['product_id'] as String, () => []).add(
+          CalcComponent(r['ingredient_id'] as String, (r['quantity'] as num?)?.toDouble() ?? 0),
+        );
+  }
+  final toppingRecipes = <String, List<CalcComponent>>{};
+  for (final r in toppingRows) {
+    toppingRecipes.putIfAbsent(r['topping_id'] as String, () => []).add(
           CalcComponent(r['ingredient_id'] as String, (r['quantity'] as num?)?.toDouble() ?? 0),
         );
   }
@@ -45,10 +55,11 @@ Future<CalcData> loadCalcData(String storeId) async {
     },
     productRecipes: productRecipes,
     semiRecipes: semiRecipes,
+    toppingRecipes: toppingRecipes,
   );
 }
 
 /// Như [loadCalcData] nhưng tự nạp lại mỗi khi nguyên liệu / công thức đổi.
 Stream<CalcData> watchCalcData(String storeId) => appDb
-    .onChange(const ['ingredients', 'product_ingredients', 'semi_components'])
+    .onChange(const ['ingredients', 'product_ingredients', 'semi_components', 'topping_ingredients'])
     .asyncMap((_) => loadCalcData(storeId));
