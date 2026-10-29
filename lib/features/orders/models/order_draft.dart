@@ -109,8 +109,10 @@ class OrderDraft {
     this.dueDate,
     this.dueTime,
     this.note = '',
+    this.batchId,
     List<LineDraft>? lines,
-  }) : lines = lines ?? [];
+  })  : originalBatchId = batchId,
+        lines = lines ?? [];
 
   /// null = đơn mới.
   final String? id;
@@ -125,6 +127,12 @@ class OrderDraft {
   /// "HH:mm" hoặc null.
   String? dueTime;
   String note;
+
+  /// Đợt đang chọn (null = chưa gán đợt).
+  String? batchId;
+
+  /// Đợt lúc mở form – đổi đợt thì tính lại cờ "Đơn đặt thêm" theo đợt mới.
+  final String? originalBatchId;
   final List<LineDraft> lines;
 
   bool get isNew => id == null;

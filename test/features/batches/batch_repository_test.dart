@@ -1,0 +1,164 @@
+// Test GIỮ LẠI: gán / bỏ đơn khỏi đợt và cờ "Đơn đặt thêm" trên database PowerSync thật.
+import 'dart:io';
+
+import 'package:bakery_erp/core/calc/batch_calc.dart';
+import 'package:bakery_erp/core/data/app_schema.dart';
+import 'package:bakery_erp/features/batches/data/batch_repository.dart';
+import 'package:bakery_erp/features/orders/data/order_repository.dart';
+import 'package:bakery_erp/features/orders/models/order.dart';
+import 'package:bakery_erp/features/orders/models/order_draft.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:powersync/powersync.dart';
+
+void main() {
+  late PowerSyncDatabase db;
+  late BatchRepository batches;
+  late OrderRepository orders;
+
+  setUp(() async {
+    final dir = await Directory.systemTemp.createTemp('bakery_batch_test');
+    db = PowerSyncDatabase(schema: appSchema, path: '${dir.path}/test.db');
+    await db.initialize();
+    batches = BatchRepository(db: db);
+    orders = OrderRepository(db: db);
+    await db.execute("INSERT INTO customers (id, store_id, name, is_active) VALUES ('c1', 's1', 'Chị Lan', 1)");
+    await db.execute(
+      "INSERT INTO products (id, store_id, name, price, is_active) VALUES ('p1', 's1', 'Bánh tét', 150000, 1)",
+    );
+  });
+
+  tearDown(() => db.close());
+
+  Future<String> newOrder({String? batchId, int qty = 2}) => orders.save(
+    OrderDraft(
+      customer: const DraftCustomer(id: 'c1', name: 'Chị Lan'),
+      batchId: batchId,
+      lines: [LineDraft(productId: 'p1', productName: 'Bánh tét', listPrice: 150000, unitPrice: 150000, quantity: qty)],
+    ),
+    storeId: 's1',
+    userId: 'u1',
+    userName: 'Thảo',
+  );
+
+  Future<Order> order(String id) async => (await orders.loadOne(id))!;
+
+  test('gom đơn: đợt Lên đơn → đơn chính; đợt Nấu bánh → Đơn đặt thêm', () async {
+    final b = await batches.insert(storeId: 's1', name: 'Đợt Tết 1');
+    final o1 = await newOrder();
+    final o2 = await newOrder();
+    expect(await batches.assignOrders(b, [o1]), 1);
+    expect((await order(o1)).isLateAddition, isFalse);
+    expect((await order(o1)).batchName, 'Đợt Tết 1');
+
+    await batches.setStatus(b, BatchStatus.cooking);
+    expect(await batches.assignOrders(b, [o2]), 1);
+    expect((await order(o2)).isLateAddition, isTrue);
+    // Đổi trạng thái đợt không đổi cờ của đơn đã gán.
+    expect((await order(o1)).isLateAddition, isFalse);
+
+    final detail = (await batches.loadOne(b))!;
+    expect(detail.summary.validOrders, 2);
+    expect(detail.summary.lateOrders, 1);
+    expect(detail.summary.products.single.main, 2);
+    expect(detail.summary.products.single.late, 2);
+  });
+
+  test('bỏ khỏi đợt → Chưa gán, hết cờ; chuyển đợt trong form → tính lại theo đợt mới', () async {
+    final cooking = await batches.insert(storeId: 's1', name: 'Đợt A');
+    await batches.setStatus(cooking, BatchStatus.cooking);
+    final collecting = await batches.insert(storeId: 's1', name: 'Đợt B');
+
+    // Tạo đơn gán thẳng vào đợt đang nấu → Đơn đặt thêm.
+    final id = await newOrder(batchId: cooking);
+    expect((await order(id)).isLateAddition, isTrue);
+
+    // Sửa đơn, chuyển sang đợt đang Lên đơn → hết là Đơn đặt thêm.
+    final draft = (await orders.loadDraft(id))!..batchId = collecting;
+    await orders.save(draft, storeId: 's1', userId: 'u1', userName: 'Thảo');
+    expect((await order(id)).batchId, collecting);
+    expect((await order(id)).isLateAddition, isFalse);
+
+    // Sửa đơn mà KHÔNG đổi đợt → giữ cờ cũ dù đợt đã sang Nấu bánh.
+    await batches.setStatus(collecting, BatchStatus.cooking);
+    final again = (await orders.loadDraft(id))!..note = 'Gọi trước';
+    await orders.save(again, storeId: 's1', userId: 'u1', userName: 'Thảo');
+    expect((await order(id)).isLateAddition, isFalse);
+
+    await batches.removeOrder(id);
+    expect((await order(id)).batchId, isNull);
+    expect((await order(id)).isLateAddition, isFalse);
+  });
+
+  test('đợt Hoàn thành không nhận đơn; đơn Treo / Hủy không gom được', () async {
+    final done = await batches.insert(storeId: 's1', name: 'Đợt cũ');
+    await batches.setStatus(done, BatchStatus.completed);
+    final o = await newOrder();
+    expect(() => batches.assignOrders(done, [o]), throwsStateError);
+    expect(() => newOrder(batchId: done), throwsStateError);
+    expect(await batches.loadOpen('s1'), isEmpty);
+
+    final open = await batches.insert(storeId: 's1', name: 'Đợt mới');
+    await db.execute("UPDATE orders SET status = 'on_hold' WHERE id = ?", [o]);
+    expect(await batches.loadUnassignedOrders('s1'), isEmpty);
+    expect(await batches.assignOrders(open, [o]), 0);
+  });
+
+  test('lùi Nấu bánh → Lên đơn: mọi đơn thành đơn chính; nấu lại chỉ đơn gán sau mới là đặt thêm', () async {
+    final b = await batches.insert(storeId: 's1', name: 'Đợt Tết');
+    final o1 = await newOrder(batchId: b);
+    await batches.setStatus(b, BatchStatus.cooking);
+    final o2 = await newOrder(batchId: b);
+    expect((await order(o2)).isLateAddition, isTrue);
+
+    await batches.setStatus(b, BatchStatus.collecting);
+    expect((await order(o1)).isLateAddition, isFalse);
+    expect((await order(o2)).isLateAddition, isFalse);
+
+    await batches.setStatus(b, BatchStatus.cooking);
+    expect((await order(o2)).isLateAddition, isFalse);
+    final o3 = await newOrder(batchId: b);
+    expect((await order(o3)).isLateAddition, isTrue);
+  });
+
+  test('lùi Đang giao → Nấu bánh, Hoàn thành → Đang giao: giữ nguyên nhãn', () async {
+    final b = await batches.insert(storeId: 's1', name: 'Đợt Tết');
+    await batches.setStatus(b, BatchStatus.cooking);
+    final late = await newOrder(batchId: b);
+    await batches.setStatus(b, BatchStatus.delivering);
+    await batches.setStatus(b, BatchStatus.completed);
+    await batches.setStatus(b, BatchStatus.delivering);
+    await batches.setStatus(b, BatchStatus.cooking);
+    expect((await order(late)).isLateAddition, isTrue);
+  });
+
+  test('đổi tay: đơn chính ↔ đơn đặt thêm', () async {
+    final b = await batches.insert(storeId: 's1', name: 'Đợt Tết');
+    final o = await newOrder(batchId: b);
+    await batches.setLateAddition(o, late: true);
+    expect((await order(o)).isLateAddition, isTrue);
+    await batches.setLateAddition(o, late: false);
+    expect((await order(o)).isLateAddition, isFalse);
+  });
+
+  test('xóa đợt chỉ khi không còn đơn (kể cả Treo / Hủy)', () async {
+    final b = await batches.insert(storeId: 's1', name: 'Đợt X');
+    final o = await newOrder(batchId: b);
+    await db.execute("UPDATE orders SET status = 'cancelled' WHERE id = ?", [o]);
+    expect(() => batches.delete(b), throwsStateError);
+    // Đơn Hủy không tính vào tổng nhưng vẫn nằm trong đợt.
+    final detail = (await batches.loadOne(b))!;
+    expect(detail.summary.validOrders, 0);
+    expect(detail.summary.invalidOrders, 1);
+
+    await batches.removeOrder(o);
+    await batches.delete(b);
+    expect(await batches.loadOne(b), isNull);
+  });
+
+  test('trùng tên đợt: tìm được (để cảnh báo), không phân biệt hoa thường / khoảng trắng', () async {
+    final b = await batches.insert(storeId: 's1', name: 'Đợt  Tết 1 ');
+    expect((await batches.findSameName('s1', 'đợt tết 1'))?.id, b);
+    expect(await batches.findSameName('s1', 'đợt tết 1', excludeId: b), isNull);
+    expect(await batches.findSameName('s1', 'Đợt Tết 2'), isNull);
+  });
+}

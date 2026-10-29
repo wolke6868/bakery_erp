@@ -1,17 +1,162 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
-import '../../../core/widgets/coming_soon.dart';
+import '../../../core/calc/batch_calc.dart';
+import '../../../core/utils/vn_number.dart';
+import '../../../core/widgets/catalog/catalog_widgets.dart';
+import '../../stores/data/store_session.dart';
+import '../data/batch_repository.dart';
+import '../models/batch.dart';
+import '../widgets/batch_chips.dart';
 
-/// Tab Đợt bánh (làm ở Giai đoạn 4).
-class BatchesTab extends StatelessWidget {
-  const BatchesTab({super.key});
+/// Tab Đợt bánh: danh sách đợt nhóm theo trạng thái
+/// (Lên đơn → Nấu bánh → Đang giao → Hoàn thành; nhóm Hoàn thành thu gọn mặc định).
+class BatchesTab extends StatefulWidget {
+  const BatchesTab({super.key, required this.session});
+
+  final StoreSession session;
+
+  @override
+  State<BatchesTab> createState() => _BatchesTabState();
+}
+
+class _BatchesTabState extends State<BatchesTab> {
+  static const _repo = BatchRepository();
+
+  String? _storeId;
+  Stream<List<BatchWithOrders>>? _stream;
+  bool _showCompleted = false;
+
+  Stream<List<BatchWithOrders>> _streamFor(String storeId) {
+    if (storeId != _storeId || _stream == null) {
+      _storeId = storeId;
+      _stream = _repo.watchAll(storeId);
+    }
+    return _stream!;
+  }
 
   @override
   Widget build(BuildContext context) {
-    return const ComingSoon(
-      icon: Icons.bakery_dining,
-      title: 'Đợt bánh',
-      description: 'Sắp có: gom đơn vào đợt, lượt nấu và giao bánh.',
+    final store = widget.session.current;
+    if (store == null) return const SizedBox.shrink();
+    return Scaffold(
+      body: StreamBuilder(
+        stream: _streamFor(store.storeId),
+        builder: (context, snapshot) {
+          final batches = snapshot.data;
+          if (batches == null) return const Center(child: CircularProgressIndicator());
+          if (batches.isEmpty) {
+            return const CatalogEmptyState(
+              icon: Icons.bakery_dining_outlined,
+              message: 'Chưa có đợt bánh nào.\nBấm nút + để tạo đợt, rồi gom đơn vào đợt.',
+            );
+          }
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 96),
+            children: [for (final status in BatchStatus.values) ..._group(context, status, batches)],
+          );
+        },
+      ),
+      floatingActionButton: FloatingActionButton(
+        tooltip: 'Tạo đợt',
+        onPressed: () => context.push('/batches/new'),
+        child: const Icon(Icons.add),
+      ),
+    );
+  }
+
+  List<Widget> _group(BuildContext context, BatchStatus status, List<BatchWithOrders> all) {
+    final items = all.where((b) => b.batch.status == status).toList();
+    if (items.isEmpty) return const [];
+    final collapsible = status == BatchStatus.completed;
+    final expanded = !collapsible || _showCompleted;
+    final theme = Theme.of(context);
+    return [
+      InkWell(
+        onTap: collapsible ? () => setState(() => _showCompleted = !_showCompleted) : null,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${status.label} (${items.length})',
+                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                ),
+              ),
+              if (collapsible) Icon(expanded ? Icons.expand_less : Icons.expand_more),
+            ],
+          ),
+        ),
+      ),
+      if (expanded)
+        for (final b in items)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _BatchCard(data: b),
+          ),
+    ];
+  }
+}
+
+class _BatchCard extends StatelessWidget {
+  const _BatchCard({required this.data});
+
+  final BatchWithOrders data;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final batch = data.batch;
+    final s = data.summary;
+    final muted = TextStyle(color: theme.colorScheme.onSurfaceVariant);
+    return Card(
+      margin: EdgeInsets.zero,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => context.push('/batches/${batch.id}'),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      batch.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  BatchStatusChip(batch.status),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Icon(Icons.event, size: 16, color: theme.colorScheme.onSurfaceVariant),
+                  const SizedBox(width: 4),
+                  Expanded(child: Text(batch.expectedText ?? 'Chưa có ngày giao dự kiến', style: muted)),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Expanded(child: Text('${s.validOrders} đơn · ${s.totalItems} bánh', style: muted)),
+                  Text(formatVnd(s.revenue), style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                ],
+              ),
+              if (s.lateOrders > 0) ...[
+                const SizedBox(height: 6),
+                LateAdditionChip(label: '${s.lateOrders} đơn đặt thêm'),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

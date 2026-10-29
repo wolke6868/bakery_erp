@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/utils/phone.dart';
 import '../../../core/utils/vn_number.dart';
 import '../../../core/widgets/catalog/catalog_widgets.dart';
+import '../../batches/widgets/batch_chips.dart';
 import '../data/order_repository.dart';
 import '../models/order.dart';
 import '../widgets/order_status_chip.dart';
@@ -86,6 +87,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             OrderStatusChip(order.status),
           ],
         ),
+        if (order.isLateAddition)
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Align(alignment: Alignment.centerLeft, child: LateAdditionChip()),
+          ),
         if (!order.status.editable)
           Padding(
             padding: const EdgeInsets.only(top: 4),
@@ -106,6 +112,39 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           InfoRow(icon: Icons.delivery_dining, label: 'Người giao', value: order.shipperName),
         ],
         InfoRow(icon: Icons.event, label: 'Ngày hẹn', value: order.dueText ?? 'Chưa hẹn'),
+        if (order.batchId == null)
+          const InfoRow(icon: Icons.bakery_dining, label: 'Đợt bánh', value: 'Chưa gán đợt')
+        else
+          InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => context.push('/batches/${order.batchId}'),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(
+                children: [
+                  Icon(Icons.bakery_dining, size: 20, color: theme.colorScheme.primary),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Đợt bánh', style: theme.textTheme.labelMedium),
+                        const SizedBox(height: 2),
+                        Text(
+                          order.batchName ?? '(đợt không còn)',
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: theme.colorScheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, color: theme.colorScheme.primary),
+                ],
+              ),
+            ),
+          ),
         InfoRow(icon: Icons.notes, label: 'Ghi chú đơn', value: order.note),
         InfoRow(icon: Icons.person_outline, label: 'Người tạo', value: order.createdByName),
         const SectionTitle('Bánh'),
@@ -156,7 +195,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          'Thanh toán và gán Đợt bánh sẽ có ở bước sau.',
+          'Thanh toán sẽ có ở bước sau.',
           style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontStyle: FontStyle.italic),
         ),
       ],

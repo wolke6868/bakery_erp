@@ -1,3 +1,4 @@
+import '../../../core/calc/batch_calc.dart';
 import '../../../core/calc/order_calc.dart';
 import '../../../core/utils/vn_date.dart';
 
@@ -18,6 +19,12 @@ enum OrderStatus {
 
   /// Được sửa khi Mới / Chờ giao / Treo. Đã giao / Hủy thì chỉ xem.
   bool get editable => this == newOrder || this == awaitingDelivery || this == onHold;
+
+  /// Đơn hợp lệ (không Treo / Hủy) – được tính vào tổng bánh, tiền, nguyên liệu.
+  bool get isValid => isValidOrderStatus(code);
+
+  /// Gom vào đợt được (Mới / Chờ giao).
+  bool get assignable => isAssignableOrderStatus(code);
 }
 
 /// Hình thức nhận (orders.delivery_method).
@@ -118,6 +125,9 @@ class Order {
     this.note,
     this.createdByName,
     this.createdAt,
+    this.batchId,
+    this.batchName,
+    this.isLateAddition = false,
     this.items = const [],
   });
 
@@ -136,6 +146,9 @@ class Order {
         note: r['note'] as String?,
         createdByName: r['created_by_name'] as String?,
         createdAt: r['created_at'] as String?,
+        batchId: r['batch_id'] as String?,
+        batchName: r['batch_name'] as String?,
+        isLateAddition: (r['is_late_addition'] as int? ?? 0) != 0,
         items: items,
       );
 
@@ -155,10 +168,47 @@ class Order {
 
   /// Server đặt khi đồng bộ; đơn vừa tạo trên máy (chưa gửi) thì null.
   final String? createdAt;
+
+  /// Đợt bánh (null = chưa gán đợt). [batchName] null nếu đợt không còn trên máy.
+  final String? batchId;
+  final String? batchName;
+
+  /// "Đơn đặt thêm": gán vào đợt khi đợt đã từ Nấu bánh trở đi.
+  final bool isLateAddition;
   final List<OrderItem> items;
 
   /// Tổng đơn (bộ tính lib/core/calc/order_calc.dart).
   int get total => orderTotal(items.map((i) => i.charge));
+
+  /// Tổng số bánh của đơn.
+  int get itemCount => items.fold(0, (sum, i) => sum + i.quantity);
+
+  /// "10 Bánh tét, 5 Bánh ú".
+  String get itemsText => items.map((i) => '${i.quantity} ${i.productName}').join(', ');
+
+  /// Đầu vào cho bộ tính đợt (lib/core/calc/batch_calc.dart).
+  BatchOrderInput get batchInput => BatchOrderInput(
+        statusCode: status.code,
+        isLateAddition: isLateAddition,
+        lines: [
+          for (final i in items)
+            BatchLineInput(
+              productId: i.productId,
+              name: i.productName,
+              quantity: i.quantity,
+              unitPrice: i.unitPrice,
+              toppings: [
+                for (final t in i.toppings)
+                  BatchToppingInput(
+                    toppingId: t.toppingId,
+                    name: t.toppingName,
+                    unitPrice: t.unitPrice,
+                    portionsPerItem: t.portions,
+                  ),
+              ],
+            ),
+        ],
+      );
 
   /// "Thứ Bảy, 25/10 – 14:30" hoặc null.
   String? get dueText => formatDueDate(dueDate, dueTime);

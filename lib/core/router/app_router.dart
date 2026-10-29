@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/screens/login_screen.dart';
 import '../../features/auth/screens/register_screen.dart';
+import '../../features/batches/screens/batch_detail_screen.dart';
+import '../../features/batches/screens/batch_form_screen.dart';
 import '../../features/batches/screens/batches_tab.dart';
 import '../../features/customers/screens/customer_detail_screen.dart';
 import '../../features/customers/screens/customer_form_screen.dart';
@@ -102,7 +104,34 @@ GoRouter createRouter(AuthRepository auth, StoreSession session) {
             ],
           ),
           StatefulShellBranch(
-            routes: [GoRoute(path: '/batches', builder: (context, state) => const BatchesTab())],
+            routes: [
+              GoRoute(
+                path: '/batches',
+                builder: (context, state) => BatchesTab(session: session),
+                routes: [
+                  GoRoute(
+                    path: 'new',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => BatchFormScreen(session: session),
+                  ),
+                  GoRoute(
+                    path: ':id',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => BatchDetailScreen(batchId: state.pathParameters['id']!),
+                    routes: [
+                      GoRoute(
+                        path: 'edit',
+                        parentNavigatorKey: _rootNavigatorKey,
+                        builder: (context, state) => BatchFormScreen(
+                          session: session,
+                          batchId: state.pathParameters['id'],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
           ),
           StatefulShellBranch(
             routes: [

@@ -1,0 +1,484 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/calc/batch_calc.dart';
+import '../../../core/calc/recipe_calc.dart';
+import '../../../core/data/calc_data_repository.dart';
+import '../../../core/utils/vn_number.dart';
+import '../../../core/widgets/catalog/catalog_widgets.dart';
+import '../../../core/widgets/requirements_view.dart';
+import '../../orders/models/order.dart';
+import '../../../core/widgets/striped_table.dart';
+import '../../orders/widgets/order_labels.dart';
+import '../data/batch_repository.dart';
+import '../models/batch.dart';
+import '../widgets/batch_chips.dart';
+import 'assign_orders_screen.dart';
+
+/// Chi tiết đợt: thông tin + đổi trạng thái, đơn trong đợt, bánh cần nấu,
+/// nguyên liệu dự kiến, tổng tiền, xóa đợt.
+class BatchDetailScreen extends StatefulWidget {
+  const BatchDetailScreen({super.key, required this.batchId});
+
+  final String batchId;
+
+  @override
+  State<BatchDetailScreen> createState() => _BatchDetailScreenState();
+}
+
+class _BatchDetailScreenState extends State<BatchDetailScreen> {
+  static const _repo = BatchRepository();
+
+  late final Stream<BatchWithOrders?> _stream = _repo.watchOne(widget.batchId);
+  Stream<CalcData>? _calcData;
+
+  Stream<CalcData> _calcFor(String storeId) => _calcData ??= watchCalcData(storeId);
+
+  Future<void> _changeStatus(BatchWithOrders data, BatchStatus to, {required bool back}) async {
+    final batch = data.batch;
+    final lateCount = data.orders.where((o) => o.isLateAddition).length;
+    final message = back
+        ? 'Dùng khi bấm nhầm. Đợt sẽ lùi về "${to.label}".\n\n'
+              '${clearsLateFlags(batch.status, to) ? (lateCount > 0 ? 'Có $lateCount đơn đặt thêm sẽ chuyển thành đơn chính.' : 'Không có đơn đặt thêm nào.') : 'Nhãn Đơn đặt thêm của các đơn giữ nguyên.'}'
+        : switch (to) {
+            BatchStatus.cooking =>
+              'Đợt chuyển sang "Nấu bánh".\n\n'
+                  'Các đơn đang có trong đợt là đơn chính. '
+                  'Đơn gán vào sau thời điểm này sẽ được đánh dấu Đơn đặt thêm.',
+            BatchStatus.delivering =>
+              'Đợt chuyển sang "Đang giao".\n\n'
+                  'Đơn gán vào lúc này vẫn được đánh dấu Đơn đặt thêm.',
+            BatchStatus.completed =>
+              'Đợt chuyển sang "Hoàn thành" và KHÔNG nhận thêm đơn nữa.\n\n'
+                  'Nếu bấm nhầm có thể lùi lại.',
+            BatchStatus.collecting => '',
+          };
+    final ok = await showConfirmDialog(
+      context,
+      title: back ? 'Lùi về "${to.label}"?' : '${nextStepLabel(batch.status)}?',
+      message: message,
+      confirmLabel: back ? 'Lùi lại' : nextStepLabel(batch.status)!,
+    );
+    if (ok) await _repo.setStatus(batch.id, to);
+  }
+
+  Future<void> _gather(Batch batch) async {
+    final count = await showAssignOrders(context, batch);
+    if (count != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã gom $count đơn vào đợt')));
+    }
+  }
+
+  Future<void> _removeOrder(Order order) async {
+    final ok = await showConfirmDialog(
+      context,
+      title: 'Bỏ đơn khỏi đợt?',
+      message: 'Đơn ${order.code} (${order.customerName ?? ''}) vẫn còn, chỉ chuyển về "Chưa gán đợt".',
+      confirmLabel: 'Bỏ khỏi đợt',
+    );
+    if (ok) await _repo.removeOrder(order.id);
+  }
+
+  Future<void> _toggleLate(Order order) async {
+    final toLate = !order.isLateAddition;
+    final ok = await showConfirmDialog(
+      context,
+      title: toLate ? 'Đổi thành đơn đặt thêm?' : 'Đổi thành đơn chính?',
+      message:
+          'Đơn ${order.code} (${order.customerName ?? ''}) sẽ được tính vào nhóm '
+          '"${toLate ? 'Đơn đặt thêm' : 'Đơn chính'}".',
+      confirmLabel: 'Đổi',
+    );
+    if (ok) await _repo.setLateAddition(order.id, late: toLate);
+  }
+
+  Future<void> _delete(Batch batch) async {
+    final ok = await showConfirmDialog(
+      context,
+      title: 'Xóa đợt?',
+      message: 'Xóa hẳn đợt "${batch.name}". Không hoàn tác được.',
+      confirmLabel: 'Xóa',
+      destructive: true,
+    );
+    if (!ok) return;
+    try {
+      await _repo.delete(batch.id);
+      if (mounted) context.pop();
+    } on StateError catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder(
+      stream: _stream,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        }
+        final data = snapshot.data;
+        if (data == null) {
+          return Scaffold(
+            appBar: AppBar(),
+            body: const CatalogEmptyState(
+              icon: Icons.bakery_dining_outlined,
+              message: 'Không tìm thấy đợt này (có thể đã bị xóa).',
+            ),
+          );
+        }
+        final batch = data.batch;
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(batch.name),
+            actions: [
+              IconButton(
+                tooltip: 'Sửa đợt',
+                icon: const Icon(Icons.edit),
+                onPressed: () => context.push('/batches/${batch.id}/edit'),
+              ),
+            ],
+          ),
+          body: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+              children: [
+                Center(
+                  child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 700), child: _body(context, data)),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _body(BuildContext context, BatchWithOrders data) {
+    final theme = Theme.of(context);
+    final batch = data.batch;
+    final s = data.summary;
+    final valid = data.orders.where((o) => o.status.isValid);
+    final main = valid.where((o) => !o.isLateAddition).toList();
+    final late = valid.where((o) => o.isLateAddition).toList();
+    final invalid = data.orders.where((o) => !o.status.isValid).toList();
+    final next = batch.status.next;
+    final previous = batch.status.previous;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // ---- Thông tin + trạng thái ----
+        Row(
+          children: [
+            Expanded(
+              child: Text(batch.name, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
+            ),
+            BatchStatusChip(batch.status),
+          ],
+        ),
+        const SizedBox(height: 8),
+        InfoRow(icon: Icons.event, label: 'Ngày giao dự kiến', value: batch.expectedText ?? 'Chưa có'),
+        InfoRow(icon: Icons.notes, label: 'Ghi chú', value: batch.note),
+        const SizedBox(height: 8),
+        if (next != null)
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: () => _changeStatus(data, next, back: false),
+              icon: const Icon(Icons.arrow_forward),
+              label: Text(nextStepLabel(batch.status)!),
+            ),
+          ),
+        if (previous != null)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () => _changeStatus(data, previous, back: true),
+              icon: const Icon(Icons.undo),
+              label: Text('Lùi về "${previous.label}"'),
+            ),
+          ),
+
+        // ---- Đơn trong đợt ----
+        Padding(
+          padding: const EdgeInsets.only(top: 16, bottom: 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Đơn trong đợt (${s.validOrders})',
+                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                ),
+              ),
+              if (batch.status.acceptsOrders)
+                FilledButton.tonalIcon(
+                  onPressed: () => _gather(batch),
+                  icon: const Icon(Icons.playlist_add),
+                  label: const Text('Gom đơn'),
+                ),
+            ],
+          ),
+        ),
+        if (!batch.status.acceptsOrders)
+          Text('Đợt đã Hoàn thành, không gom thêm đơn.', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
+        if (data.orders.isEmpty)
+          Text('Chưa có đơn nào. Bấm "Gom đơn" để thêm.', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
+        for (final o in main) _OrderTile(order: o, onRemove: () => _removeOrder(o), onToggleLate: () => _toggleLate(o)),
+        if (late.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 4),
+            child: Text(
+              'Đơn đặt thêm (${late.length})',
+              style: TextStyle(color: lateAdditionColor, fontWeight: FontWeight.w700),
+            ),
+          ),
+          for (final o in late)
+            _OrderTile(order: o, onRemove: () => _removeOrder(o), onToggleLate: () => _toggleLate(o)),
+        ],
+        if (invalid.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 4),
+            child: Text(
+              'Treo / Hủy – không tính vào tổng (${invalid.length})',
+              style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontWeight: FontWeight.w700),
+            ),
+          ),
+          for (final o in invalid)
+            Opacity(
+              opacity: 0.5,
+              child: _OrderTile(order: o, onRemove: () => _removeOrder(o), onToggleLate: () => _toggleLate(o)),
+            ),
+        ],
+
+        // ---- Bánh cần nấu ----
+        const SectionTitle('Bánh cần nấu'),
+        if (s.products.isEmpty)
+          Text('Chưa có bánh nào.', style: TextStyle(color: theme.colorScheme.onSurfaceVariant))
+        else
+          _SplitTable(firstHeader: 'Bánh', rows: s.products),
+        if (s.toppings.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _SplitTable(firstHeader: 'Topping (phần)', rows: s.toppings),
+        ],
+
+        // ---- Nguyên liệu dự kiến ----
+        const SectionTitle('Nguyên liệu dự kiến'),
+        StreamBuilder(
+          stream: _calcFor(batch.storeId),
+          builder: (context, snapshot) {
+            final calc = snapshot.data;
+            if (calc == null) return const LinearProgressIndicator();
+            return _Requirements(data: calc, orders: valid.toList());
+          },
+        ),
+
+        // ---- Tổng tiền ----
+        const SectionTitle('Tổng tiền đơn hợp lệ'),
+        _MoneyRow('Đơn chính', s.mainRevenue),
+        _MoneyRow('Đơn đặt thêm', s.lateRevenue, color: lateAdditionColor),
+        const Divider(),
+        _MoneyRow('Tổng', s.revenue, bold: true),
+
+        // ---- Xóa ----
+        const SizedBox(height: 32),
+        if (data.orders.isEmpty)
+          SizedBox(
+            width: double.infinity,
+            child: TextButton.icon(
+              style: TextButton.styleFrom(foregroundColor: theme.colorScheme.error),
+              onPressed: () => _delete(batch),
+              icon: const Icon(Icons.delete_outline),
+              label: const Text('Xóa đợt'),
+            ),
+          )
+        else
+          Text(
+            'Đợt còn ${data.orders.length} đơn (kể cả Treo / Hủy) nên không xóa được. '
+            'Muốn xóa đợt thì bỏ hết đơn khỏi đợt trước.',
+            style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+          ),
+      ],
+    );
+  }
+}
+
+/// Một đơn trong đợt; đơn đặt thêm nền cam. Bấm để mở đơn; menu ⋮: Bỏ khỏi đợt,
+/// Đổi thành đơn chính / đơn đặt thêm.
+class _OrderTile extends StatelessWidget {
+  const _OrderTile({required this.order, required this.onRemove, required this.onToggleLate});
+
+  final Order order;
+  final VoidCallback onRemove;
+  final VoidCallback onToggleLate;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final late = order.isLateAddition;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      color: late ? lateAdditionBackground : null,
+      shape: late
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(color: Colors.orange.shade300),
+            )
+          : null,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => context.push('/orders/${order.id}'),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      order.customerName ?? '(khách đã bị xóa)',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 2),
+                    OrderLabels(order: order, showBatch: false),
+                    const SizedBox(height: 2),
+                    Text(order.itemsText),
+                    Text('${order.code} · ${order.dueText ?? 'Chưa hẹn ngày'}', style: theme.textTheme.bodySmall),
+                  ],
+                ),
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  PopupMenuButton<String>(
+                    tooltip: 'Thêm',
+                    onSelected: (v) => v == 'remove' ? onRemove() : onToggleLate(),
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: 'late',
+                        child: Text(late ? 'Đổi thành đơn chính' : 'Đổi thành đơn đặt thêm'),
+                      ),
+                      const PopupMenuItem(value: 'remove', child: Text('Bỏ khỏi đợt')),
+                    ],
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Text(formatVnd(order.total), style: const TextStyle(fontWeight: FontWeight.w700)),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Bảng số lượng (bảng sọc dùng chung): tên | Chính | Thêm | Tổng.
+class _SplitTable extends StatelessWidget {
+  const _SplitTable({required this.firstHeader, required this.rows});
+
+  final String firstHeader;
+  final List<SplitCount> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    return StripedTable(
+      columns: [
+        StripedColumn(firstHeader),
+        const StripedColumn('Chính', numeric: true),
+        StripedColumn('Thêm', numeric: true, headerColor: lateAdditionColor),
+        const StripedColumn('Tổng', numeric: true),
+      ],
+      rows: [
+        for (final r in rows)
+          [r.name, formatVnNumber(r.main), r.late == 0 ? '–' : formatVnNumber(r.late), formatVnNumber(r.total)],
+      ],
+      cellStyle: (_, col) => switch (col) {
+        2 => TextStyle(color: lateAdditionColor),
+        3 => const TextStyle(fontWeight: FontWeight.w700),
+        _ => null,
+      },
+    );
+  }
+}
+
+/// Nguyên liệu dự kiến cho các đơn hợp lệ (bộ tính lib/core/calc/recipe_calc.dart).
+class _Requirements extends StatelessWidget {
+  const _Requirements({required this.data, required this.orders});
+
+  final CalcData data;
+  final List<Order> orders;
+
+  @override
+  Widget build(BuildContext context) {
+    final lines = [
+      for (final o in orders)
+        for (final i in o.items)
+          CalcLine(
+            i.productId,
+            i.quantity,
+            toppings: [for (final t in i.toppings) CalcToppingPortion(t.toppingId, t.portions)],
+          ),
+    ];
+    if (lines.isEmpty) {
+      return Text(
+        'Chưa có đơn hợp lệ để tính.',
+        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+      );
+    }
+    final result = calculateRequirements(data, lines: lines);
+    // Bánh chưa có công thức → không tính được nguyên liệu của nó (báo, không bỏ qua im lặng).
+    final noRecipe = <String>{
+      for (final o in orders)
+        for (final i in o.items)
+          if ((data.productRecipes[i.productId] ?? const []).isEmpty) i.productName,
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (noRecipe.isNotEmpty)
+          Container(
+            margin: const EdgeInsets.only(bottom: 4),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: Colors.orange.shade50, borderRadius: BorderRadius.circular(12)),
+            child: Text(
+              'Bánh chưa có công thức: ${noRecipe.join(', ')} – nguyên liệu của các bánh này chưa được tính. '
+              'Thêm công thức ở Menu & Cài đặt → Bánh.',
+              style: TextStyle(color: Colors.orange.shade900),
+            ),
+          ),
+        RequirementsView(result: result, striped: true),
+      ],
+    );
+  }
+}
+
+class _MoneyRow extends StatelessWidget {
+  const _MoneyRow(this.label, this.amount, {this.bold = false, this.color});
+
+  final String label;
+  final int amount;
+  final bool bold;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = (bold ? Theme.of(context).textTheme.titleMedium : Theme.of(context).textTheme.bodyLarge)?.copyWith(
+      fontWeight: bold ? FontWeight.w700 : null,
+      color: color,
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: style)),
+          Text(formatVnd(amount), style: style),
+        ],
+      ),
+    );
+  }
+}

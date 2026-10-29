@@ -1,0 +1,107 @@
+// Test GIỮ LẠI: bộ tính đợt bánh (lib/core/calc/batch_calc.dart).
+import 'package:bakery_erp/core/calc/batch_calc.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+BatchLineInput tet(int qty, {int eggs = 0}) => BatchLineInput(
+  productId: 'p1',
+  name: 'Bánh tét',
+  quantity: qty,
+  unitPrice: 150000,
+  toppings: [
+    if (eggs > 0) BatchToppingInput(toppingId: 't1', name: 'Trứng muối', unitPrice: 10000, portionsPerItem: eggs),
+  ],
+);
+
+BatchLineInput u(int qty) => BatchLineInput(productId: 'p2', name: 'Bánh ú', quantity: qty, unitPrice: 30000);
+
+void main() {
+  group('cờ Đơn đặt thêm theo trạng thái đợt', () {
+    test('Lên đơn → không; Nấu bánh / Đang giao → có', () {
+      expect(lateAdditionFor(BatchStatus.collecting), isFalse);
+      expect(lateAdditionFor(BatchStatus.cooking), isTrue);
+      expect(lateAdditionFor(BatchStatus.delivering), isTrue);
+    });
+
+    test('Hoàn thành → không cho gán', () {
+      expect(() => lateAdditionFor(BatchStatus.completed), throwsStateError);
+      expect(BatchStatus.completed.acceptsOrders, isFalse);
+      expect(BatchStatus.cooking.acceptsOrders, isTrue);
+    });
+
+    test('bước tới / lùi', () {
+      expect(BatchStatus.collecting.next, BatchStatus.cooking);
+      expect(BatchStatus.completed.next, isNull);
+      expect(BatchStatus.collecting.previous, isNull);
+      expect(BatchStatus.delivering.previous, BatchStatus.cooking);
+    });
+  });
+
+  test('chỉ lùi Nấu bánh → Lên đơn mới biến đơn đặt thêm thành đơn chính', () {
+    expect(clearsLateFlags(BatchStatus.cooking, BatchStatus.collecting), isTrue);
+    expect(clearsLateFlags(BatchStatus.delivering, BatchStatus.cooking), isFalse);
+    expect(clearsLateFlags(BatchStatus.completed, BatchStatus.delivering), isFalse);
+    expect(clearsLateFlags(BatchStatus.collecting, BatchStatus.cooking), isFalse);
+    expect(clearsLateFlags(BatchStatus.cooking, BatchStatus.delivering), isFalse);
+  });
+
+  test('đơn hợp lệ / gom được', () {
+    expect(isValidOrderStatus('new'), isTrue);
+    expect(isValidOrderStatus('delivered'), isTrue);
+    expect(isValidOrderStatus('on_hold'), isFalse);
+    expect(isValidOrderStatus('cancelled'), isFalse);
+    expect(isAssignableOrderStatus('new'), isTrue);
+    expect(isAssignableOrderStatus('awaiting_delivery'), isTrue);
+    expect(isAssignableOrderStatus('delivered'), isFalse);
+    expect(isAssignableOrderStatus('on_hold'), isFalse);
+  });
+
+  group('summarizeBatch', () {
+    test('tách Đơn chính / Đặt thêm theo loại bánh, topping và tiền', () {
+      final s = summarizeBatch([
+        BatchOrderInput(statusCode: 'new', isLateAddition: false, lines: [tet(10, eggs: 2), u(5)]),
+        BatchOrderInput(statusCode: 'awaiting_delivery', isLateAddition: false, lines: [tet(4)]),
+        BatchOrderInput(statusCode: 'new', isLateAddition: true, lines: [tet(3, eggs: 1)]),
+      ]);
+      expect(s.validOrders, 3);
+      expect(s.lateOrders, 1);
+      expect(s.invalidOrders, 0);
+
+      final tetCount = s.products.firstWhere((p) => p.id == 'p1');
+      expect((tetCount.main, tetCount.late, tetCount.total), (14, 3, 17));
+      final uCount = s.products.firstWhere((p) => p.id == 'p2');
+      expect((uCount.main, uCount.late, uCount.total), (5, 0, 5));
+      expect(s.totalItems, 22);
+      // Sắp xếp theo tổng giảm dần.
+      expect(s.products.first.id, 'p1');
+
+      // Topping: số phần mỗi bánh × số bánh.
+      final egg = s.toppings.single;
+      expect((egg.main, egg.late), (20, 3));
+
+      expect(s.mainRevenue, 10 * (150000 + 20000) + 5 * 30000 + 4 * 150000);
+      expect(s.lateRevenue, 3 * (150000 + 10000));
+      expect(s.revenue, s.mainRevenue + s.lateRevenue);
+    });
+
+    test('chỉ tính đơn hợp lệ: bỏ qua đơn Treo / Hủy', () {
+      final s = summarizeBatch([
+        BatchOrderInput(statusCode: 'new', isLateAddition: false, lines: [tet(2)]),
+        BatchOrderInput(statusCode: 'delivered', isLateAddition: true, lines: [tet(1)]),
+        BatchOrderInput(statusCode: 'on_hold', isLateAddition: false, lines: [tet(100)]),
+        BatchOrderInput(statusCode: 'cancelled', isLateAddition: true, lines: [u(50)]),
+      ]);
+      expect(s.validOrders, 2);
+      expect(s.lateOrders, 1);
+      expect(s.invalidOrders, 2);
+      expect(s.products.single.total, 3);
+      expect(s.revenue, 3 * 150000);
+    });
+
+    test('đợt trống', () {
+      final s = summarizeBatch(const []);
+      expect(s.validOrders, 0);
+      expect(s.products, isEmpty);
+      expect(s.revenue, 0);
+    });
+  });
+}

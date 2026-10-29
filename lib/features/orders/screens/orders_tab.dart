@@ -6,7 +6,7 @@ import '../../../core/widgets/catalog/catalog_widgets.dart';
 import '../../stores/data/store_session.dart';
 import '../data/order_repository.dart';
 import '../models/order.dart';
-import '../widgets/order_status_chip.dart';
+import '../widgets/order_labels.dart';
 
 /// Tab Đơn hàng: danh sách đơn đơn giản (mã, khách, ngày hẹn, tổng tiền, trạng thái)
 /// + nút "+" tạo đơn. Lọc / tìm làm ở bước 3.3.
@@ -84,20 +84,14 @@ class _OrderCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      order.customerName ?? '(khách đã bị xóa)',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  OrderStatusChip(order.status),
-                ],
+              Text(
+                order.customerName ?? '(khách đã bị xóa)',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
               ),
+              const SizedBox(height: 4),
+              OrderLabels(order: order),
               const SizedBox(height: 4),
               Row(
                 children: [

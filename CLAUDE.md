@@ -65,6 +65,8 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
 - Ghi dữ liệu: chỉ qua appDb (PowerSync) → chạy offline, tự đồng bộ; id tạo bằng newId(); is_active lưu 0/1; KHÔNG tự set created_at/updated_at (server lo). Helper chung: lib/core/data/catalog_ops.dart (newId, setActiveRow, deleteById).
 - CÔNG THỨC (bánh, bán thành phẩm, sau này topping): dùng RecipeSection (lib/features/products/widgets/recipe_section.dart) + một RecipeEditor riêng (ProductRecipeEditor, SemiRecipeEditor…) mô tả bảng dữ liệu, loại nguyên liệu được chọn, "cho 1 …", cách Thử tính. Bảng chọn nguyên liệu nhóm theo loại (showPickerSheet groupOf). Nhãn loại: KindChip.
 - BỘ TÍNH TIỀN ĐƠN: lib/core/calc/order_calc.dart (lineTotal, orderTotal, toppingAmountPerItem) – MỌI chỗ tính tiền dòng / tổng đơn (form, danh sách, chi tiết, doanh thu, lời lỗ sau này) PHẢI dùng bộ này. Test: test/core/calc/order_calc_test.dart.
+- BẢNG SỐ LIỆU (Đợt bánh, Đi chợ, Lời/lỗ, Báo cáo): dùng StripedTable (lib/core/widgets/striped_table.dart) – kẻ hàng ngang, tiêu đề đậm, dòng sọc 2 màu, cột số căn phải, tên dài xuống dòng. Không tràn ở 390px chữ 130% (test: test/core/widgets/striped_table_test.dart). RequirementsView(striped: true) hiện nguyên liệu bằng bảng này.
+- NHÃN DÒNG ĐƠN: dùng OrderLabels (lib/features/orders/widgets/order_labels.dart) ở MỌI nơi hiện dòng đơn: đã gán đợt → nhãn xanh TÊN ĐỢT (thay nhãn "Mới"); chưa gán → nhãn xám "Chưa gán đợt"; đơn đặt thêm → nhãn cam; trạng thái khác "Mới" → thêm nhãn trạng thái.
 - NGÀY GIỜ: lib/core/utils/vn_date.dart (giờ Việt Nam UTC+7, dateKey "yyyy-MM-dd", formatDueDate "Thứ Bảy, 24/10 – 14:30"). Lịch / chọn giờ: showVnDatePicker / showVnTimePicker (lib/core/l10n/vi_picker_localizations.dart – tuần bắt đầu Thứ Hai, giờ 24h, không cần package).
 - BỘ TÍNH CÔNG THỨC: lib/core/calc/recipe_calc.dart (hàm thuần calculateRequirements, expandSemi) – MỌI chỗ tính tổng nguyên liệu (Thử tính, Cần mua, giá vốn) PHẢI dùng bộ này, không tự tính lại. Không làm tròn khi tính, chỉ làm tròn khi hiển thị (lib/core/calc/calc_format.dart). Thiếu dữ liệu → CalcResult.issues (hiện cảnh báo, không bỏ qua im lặng). Nạp dữ liệu: lib/core/data/calc_data_repository.dart (loadCalcData / watchCalcData). Hiển thị 3 nhóm: RequirementsView (lib/core/widgets/requirements_view.dart). Unit test: test/core/calc/recipe_calc_test.dart – sửa bộ tính thì phải chạy `flutter test`.
 - Số điện thoại VN: lib/core/utils/phone.dart (normalizeVnPhone, validateVnPhone, formatVnPhone). Gọi điện / Zalo: lib/core/platform/open_url.dart (không cần package).
@@ -121,6 +123,19 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
 - Bớt đơn: chuyển Treo/Hủy, không xóa cứng.
 - Lượt nấu: mỗi Đợt có nhiều lượt nấu, mỗi lượt ghi số lượng từng loại bánh. Bảng "Còn thiếu" = tổng đặt − tổng đã nấu, theo loại bánh.
 - Khi Đợt chuyển "Đang giao": hiện danh sách đơn cần giao, có nhãn Giao tận nơi / Khách tới lấy.
+- ĐỢT LÀ TRUNG TÂM (bánh tét gom đơn theo Đợt, nấu 2–3 ngày/đợt): danh sách đơn mặc định nhóm theo Đợt.
+- QUYẾT ĐỊNH ĐÃ CHỐT – ĐỢT BÁNH (bước 3.3):
+  - Đợt CHỈ có: tên, trạng thái, ngày giao dự kiến (không bắt buộc), ghi chú. Không thêm trường khác. Giữ tên gọi "Đơn đặt thêm".
+  - Trùng tên đợt chỉ cảnh báo, vẫn cho lưu.
+  - Đổi trạng thái bằng nút bước tiếp ("Bắt đầu nấu", "Bắt đầu giao", "Hoàn thành") có xác nhận; được lùi 1 bước (bấm nhầm), có xác nhận.
+  - Cờ is_late_addition tính LÚC GÁN: đợt Lên đơn → false; Nấu bánh / Đang giao → true; bỏ khỏi đợt → false; chuyển đợt → tính lại theo đợt mới; sửa đơn không đổi đợt → giữ cờ. Đợt Hoàn thành không nhận đơn (ẩn khỏi danh sách chọn).
+  - Lùi Nấu bánh → Lên đơn: hộp xác nhận ghi "Có X đơn đặt thêm sẽ chuyển thành đơn chính"; đồng ý → is_late_addition = false cho MỌI đơn của đợt (1 transaction). Bấm "Bắt đầu nấu" lại: đơn đang có giữ là đơn chính, chỉ đơn gán SAU đó mới là đặt thêm.
+  - Lùi Đang giao → Nấu bánh, Hoàn thành → Đang giao, và mọi bước đi tới: giữ nguyên nhãn.
+  - Menu ⋮ của mỗi đơn trong chi tiết đợt: "Đổi thành đơn chính" / "Đổi thành đơn đặt thêm" (có xác nhận), "Bỏ khỏi đợt".
+  - Gán đơn: "Gom đơn" trong chi tiết đợt (chỉ đơn chưa gán, Mới / Chờ giao) hoặc ô "Đợt bánh" trong form đơn. "Bỏ khỏi đợt": đơn về Chưa gán đợt.
+  - Tổng bánh / tiền / nguyên liệu dự kiến của đợt chỉ tính đơn hợp lệ; đơn Treo / Hủy hiện mờ ở cuối.
+  - Xóa đợt chỉ khi không còn đơn nào (kể cả Treo / Hủy).
+  - Bộ tính: lib/core/calc/batch_calc.dart (BatchStatus, lateAdditionFor, isValidOrderStatus, summarizeBatch). Test: test/core/calc/batch_calc_test.dart, test/features/batches/batch_repository_test.dart.
 
 ### 4.6 Đi chợ & lời lỗ
 - Bảng "Cần mua": tổng nguyên liệu theo BOM (bánh + topping) của các đơn hợp lệ trong Đợt.
@@ -142,8 +157,13 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
    ✅ HOÀN THÀNH (khung 4 tab, đã dọn bản thử, đã chạy 0003, đã test điện thoại thật).
 2. Danh mục ✅ XONG PHẦN CODE (2.1 Khách hàng, 2.2 Nguyên liệu, 2.3 Bánh + công thức, 2.3b Vật tư + bán thành phẩm + bộ tính công thức, 2.4 Topping, ô số VnNumberField).
    ← ĐANG LÀM bước 2.5: test tổng Giai đoạn 2 trên điện thoại.
-3. Đơn hàng + thanh toán ← ĐANG LÀM (3.2 tạo / sửa đơn: xong phần code, chờ test).
-4. Đợt bánh + lượt nấu + giao bánh
+3. Đơn hàng + Đợt bánh + thanh toán (đổi lộ trình: Đợt là trung tâm) ← ĐANG LÀM
+   - 3.2 Tạo / sửa đơn ✅ XONG (đã test, đã chạy 0006).
+   - 3.3 Đợt bánh cơ bản ← xong phần code, chờ test.
+   - 3.4 Danh sách đơn (mặc định nhóm theo Đợt + nhóm "Chưa gán đợt").
+   - 3.5 Thanh toán.
+   - 3.6 Trạng thái đơn (Treo / Hủy) + test tổng Giai đoạn 3.
+4. Lượt nấu + bảng "Còn thiếu" + giao bánh
 5. Đi chợ + lời lỗ
 6. Báo cáo + chia sẻ Zalo
 7. Kiểm thử + đưa web lên mạng

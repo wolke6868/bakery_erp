@@ -1,5 +1,6 @@
 import 'package:powersync/powersync.dart' show PowerSyncDatabase;
 
+import '../../../core/calc/batch_calc.dart';
 import '../../../core/data/app_database.dart';
 import '../../../core/data/catalog_ops.dart';
 import '../../../core/utils/vn_date.dart';
@@ -17,10 +18,10 @@ class OrderRepository {
   PowerSyncDatabase get _database => db ?? appDb;
 
   /// Các bảng cần theo dõi (truy vấn nhiều bảng – CLAUDE.md: khai báo rõ).
-  static const watchedTables = ['orders', 'order_items', 'order_item_toppings', 'customers'];
+  static const watchedTables = ['orders', 'order_items', 'order_item_toppings', 'customers', 'batches'];
 
-  static const _orderSql = 'SELECT o.*, c.name AS customer_name, c.phone AS customer_phone '
-      'FROM orders o LEFT JOIN customers c ON c.id = o.customer_id';
+  static const _orderSql = 'SELECT o.*, c.name AS customer_name, c.phone AS customer_phone, b.name AS batch_name '
+      'FROM orders o LEFT JOIN customers c ON c.id = o.customer_id LEFT JOIN batches b ON b.id = o.batch_id';
 
   /// Tất cả đơn của cửa hàng (mới nhất trước), kèm dòng bánh để tính tổng. Tự cập nhật.
   Stream<List<Order>> watchAll(String storeId) =>
@@ -114,6 +115,7 @@ class OrderRepository {
       dueDate: order.dueDate,
       dueTime: order.dueTime,
       note: order.note ?? '',
+      batchId: order.batchId,
       lines: [
         for (final item in order.items)
           LineDraft(
@@ -169,11 +171,12 @@ class OrderRepository {
         final code = await _uniqueCode(tx, storeId);
         await tx.execute(
           'INSERT INTO orders (id, store_id, code, customer_id, status, delivery_method, '
-          'delivery_address, shipper_name, due_date, due_time, note, is_late_addition, '
-          'created_by, created_by_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)',
+          'delivery_address, shipper_name, due_date, due_time, note, batch_id, is_late_addition, '
+          'created_by, created_by_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           [
             orderId, storeId, code, customer.id, OrderStatus.newOrder.code, draft.method.code,
-            address, shipper, dueDate, dueTime, _nullIfEmpty(draft.note), userId, userName,
+            address, shipper, dueDate, dueTime, _nullIfEmpty(draft.note),
+            draft.batchId, await _lateFlag(tx, draft.batchId) ? 1 : 0, userId, userName,
           ],
         );
       } else {
@@ -188,6 +191,13 @@ class OrderRepository {
           'shipper_name = ?, due_date = ?, due_time = ?, note = ? WHERE id = ?',
           [customer.id, draft.method.code, address, shipper, dueDate, dueTime, _nullIfEmpty(draft.note), orderId],
         );
+        // Đổi đợt → tính lại cờ "Đơn đặt thêm" theo đợt mới; giữ đợt thì giữ cờ cũ.
+        if (draft.batchId != draft.originalBatchId) {
+          await tx.execute(
+            'UPDATE orders SET batch_id = ?, is_late_addition = ? WHERE id = ?',
+            [draft.batchId, await _lateFlag(tx, draft.batchId) ? 1 : 0, orderId],
+          );
+        }
       }
       await _saveLines(tx, storeId, orderId, draft.lines);
       return orderId;
@@ -246,6 +256,15 @@ class OrderRepository {
         await tx.execute('UPDATE order_item_toppings SET quantity = ? WHERE id = ?', [t.portions, t.id]);
       }
     }
+  }
+
+  /// Cờ "Đơn đặt thêm" khi gán đơn vào [batchId] (null = bỏ khỏi đợt → false).
+  /// Đợt đã Hoàn thành hoặc không còn → [StateError].
+  Future<bool> _lateFlag(_Tx tx, String? batchId) async {
+    if (batchId == null) return false;
+    final row = await tx.getOptional('SELECT status FROM batches WHERE id = ?', [batchId]);
+    if (row == null) throw StateError('Đợt bánh đã chọn không còn (có thể đã bị xóa ở máy khác).');
+    return lateAdditionFor(BatchStatus.fromCode(row['status'] as String?));
   }
 
   /// Mã đơn chưa có trong cửa hàng (trên máy). Trùng với máy khác thì server tự đổi.

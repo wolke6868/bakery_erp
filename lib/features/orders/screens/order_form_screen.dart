@@ -8,7 +8,11 @@ import '../../../core/widgets/catalog/catalog_list.dart';
 import '../../../core/widgets/catalog/catalog_widgets.dart';
 import '../../../core/widgets/catalog/form_page.dart';
 import '../../../core/widgets/catalog/picker_sheet.dart';
+import '../../../core/calc/batch_calc.dart';
 import '../../auth/data/auth_repository.dart';
+import '../../batches/data/batch_repository.dart';
+import '../../batches/models/batch.dart';
+import '../../batches/widgets/batch_chips.dart';
 import '../../products/models/product.dart';
 import '../../stores/data/store_session.dart';
 import '../data/order_repository.dart';
@@ -42,6 +46,9 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   final _shipper = TextEditingController();
   final _note = TextEditingController();
 
+  /// Đợt chọn được (chưa Hoàn thành) + đợt hiện tại của đơn (có thể đã Hoàn thành).
+  List<Batch> _batches = const [];
+
   bool get _isEdit => widget.orderId != null;
   String? get _storeId => widget.session.current?.storeId;
 
@@ -53,6 +60,16 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
 
   Future<void> _load() async {
     final draft = _isEdit ? await _repo.loadDraft(widget.orderId!) : OrderDraft();
+    final storeId = _storeId;
+    if (storeId != null) {
+      const batchRepo = BatchRepository();
+      final batches = await batchRepo.loadOpen(storeId);
+      final currentId = draft?.batchId;
+      if (currentId != null && !batches.any((b) => b.id == currentId)) {
+        if (await batchRepo.loadBatch(currentId) case final b?) batches.add(b);
+      }
+      _batches = batches;
+    }
     if (draft != null) {
       _address.text = draft.address;
       _shipper.text = draft.shipper;
@@ -88,6 +105,70 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       }
       _error = null;
     });
+  }
+
+  Batch? _batchOf(String? id) {
+    for (final b in _batches) {
+      if (b.id == id) return b;
+    }
+    return null;
+  }
+
+  Future<void> _chooseBatch(OrderDraft draft) async {
+    const none = _BatchChoice(null);
+    final choices = [
+      none,
+      for (final b in _batches)
+        if (b.status.acceptsOrders) _BatchChoice(b),
+    ];
+    final picked = await showPickerSheet<_BatchChoice>(
+      context,
+      title: 'Chọn đợt bánh',
+      items: choices,
+      nameOf: (c) => c.batch?.name ?? 'Chưa gán đợt',
+      subtitleOf: (c) {
+        final b = c.batch;
+        if (b == null) return 'Gom vào đợt sau';
+        return [b.status.label, ?b.expectedText].join(' · ');
+      },
+      groupOf: (c) => c.batch == null ? 'Không gán' : 'Đợt chưa hoàn thành',
+      groupOrder: const ['Không gán', 'Đợt chưa hoàn thành'],
+      searchHint: 'Tìm đợt (không cần dấu)',
+      emptyText: 'Chưa có đợt nào. Tạo đợt ở tab Đợt bánh.',
+    );
+    final choice = picked?.item;
+    if (choice == null) return;
+    setState(() => draft.batchId = choice.batch?.id);
+  }
+
+  Widget _batchCard(OrderDraft draft, ThemeData theme) {
+    final batch = _batchOf(draft.batchId);
+    final changed = draft.batchId != draft.originalBatchId;
+    final willBeLate = changed && batch != null && batch.status.acceptsOrders && lateAdditionFor(batch.status);
+    return Card(
+      margin: EdgeInsets.zero,
+      child: ListTile(
+        minTileHeight: 56,
+        leading: Icon(Icons.bakery_dining, color: theme.colorScheme.primary),
+        title: Text(
+          draft.batchId == null ? 'Chưa gán đợt' : (batch?.name ?? '(đợt không còn)'),
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        subtitle: batch == null
+            ? null
+            : Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(batch.status.label),
+                  if (willBeLate) const LateAdditionChip(label: 'Sẽ là Đơn đặt thêm'),
+                ],
+              ),
+        trailing: Text('Đổi', style: TextStyle(color: theme.colorScheme.primary)),
+        onTap: () => _chooseBatch(draft),
+      ),
+    );
   }
 
   Future<void> _addLine(OrderDraft draft) async {
@@ -252,6 +333,8 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                         draft.dueTime = date == null ? null : time;
                       }),
                     ),
+                    const SectionTitle('Đợt bánh'),
+                    _batchCard(draft, theme),
                     const SectionTitle('Bánh'),
                     for (var i = 0; i < draft.lines.length; i++) _lineCard(draft, i, theme),
                     SizedBox(
@@ -397,4 +480,10 @@ class ErrorText extends StatelessWidget {
       child: Text(message, style: TextStyle(color: colors.onErrorContainer)),
     );
   }
+}
+
+/// Lựa chọn trong bảng chọn Đợt: một đợt, hoặc "Chưa gán đợt" ([batch] = null).
+class _BatchChoice {
+  const _BatchChoice(this.batch);
+  final Batch? batch;
 }
