@@ -20,6 +20,7 @@ import '../models/order.dart';
 import '../models/order_draft.dart';
 import '../widgets/customer_picker.dart';
 import '../widgets/due_date_section.dart';
+import '../widgets/existing_orders_dialog.dart';
 import 'order_line_editor.dart';
 
 /// Tạo đơn mới ([orderId] = null) hoặc sửa đơn có sẵn.
@@ -105,6 +106,22 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       }
       _error = null;
     });
+    if (!_isEdit) await _suggestExistingOrders(storeId, picked, draft);
+  }
+
+  /// Tạo đơn mới cho khách đang có đơn chưa giao → gợi ý "Thêm vào đơn cũ" / "Tạo đơn mới"
+  /// (KHÔNG gộp dữ liệu đơn). Không hiện khi đang sửa đơn.
+  Future<void> _suggestExistingOrders(String storeId, DraftCustomer customer, OrderDraft draft) async {
+    final pending = await _repo.loadPendingForCustomer(storeId, customer.id);
+    if (pending.isEmpty || !mounted) return;
+    final choice = await showExistingOrdersDialog(
+      context,
+      customerName: customer.name,
+      orders: pending,
+      hasDraftLines: draft.lines.isNotEmpty,
+    );
+    final orderId = choice?.orderId;
+    if (orderId != null && mounted) context.pushReplacement('/orders/$orderId/edit');
   }
 
   Batch? _batchOf(String? id) {
@@ -239,9 +256,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     try {
       final id = await _repo.save(draft, storeId: storeId, userId: userId, userName: widget.auth.displayName);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_isEdit ? 'Đã lưu đơn' : 'Đã tạo đơn')),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_isEdit ? 'Đã lưu đơn' : 'Đã tạo đơn')));
       if (_isEdit) {
         context.pop();
       } else {
@@ -378,9 +393,12 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
         ),
         subtitle: c == null
             ? const Text('Tìm theo tên / SĐT hoặc tạo nhanh khách mới')
-            : Text([if (c.phone != null && c.phone!.isNotEmpty) formatVnPhone(c.phone), c.address ?? '']
-                .where((s) => s.isNotEmpty)
-                .join(' · ')),
+            : Text(
+                [
+                  if (c.phone != null && c.phone!.isNotEmpty) formatVnPhone(c.phone),
+                  c.address ?? '',
+                ].where((s) => s.isNotEmpty).join(' · '),
+              ),
         trailing: Text(c == null ? 'Chọn' : 'Đổi', style: TextStyle(color: theme.colorScheme.primary)),
         onTap: () => _chooseCustomer(draft),
       ),

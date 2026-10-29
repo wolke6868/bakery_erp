@@ -51,12 +51,12 @@ class OrderItemTopping {
   });
 
   factory OrderItemTopping.fromRow(Map<String, dynamic> r) => OrderItemTopping(
-        id: r['id'] as String,
-        toppingId: r['topping_id'] as String? ?? '',
-        toppingName: r['topping_name'] as String? ?? '',
-        unitPrice: r['unit_price'] as int? ?? 0,
-        portions: r['quantity'] as int? ?? 1,
-      );
+    id: r['id'] as String,
+    toppingId: r['topping_id'] as String? ?? '',
+    toppingName: r['topping_name'] as String? ?? '',
+    unitPrice: r['unit_price'] as int? ?? 0,
+    portions: r['quantity'] as int? ?? 1,
+  );
 
   final String id;
   final String toppingId;
@@ -82,14 +82,14 @@ class OrderItem {
   });
 
   factory OrderItem.fromRow(Map<String, dynamic> r, List<OrderItemTopping> toppings) => OrderItem(
-        id: r['id'] as String,
-        productId: r['product_id'] as String? ?? '',
-        productName: r['product_name'] as String? ?? '',
-        unitPrice: r['unit_price'] as int? ?? 0,
-        quantity: r['quantity'] as int? ?? 1,
-        note: r['note'] as String?,
-        toppings: toppings,
-      );
+    id: r['id'] as String,
+    productId: r['product_id'] as String? ?? '',
+    productName: r['product_name'] as String? ?? '',
+    unitPrice: r['unit_price'] as int? ?? 0,
+    quantity: r['quantity'] as int? ?? 1,
+    note: r['note'] as String?,
+    toppings: toppings,
+  );
 
   final String id;
   final String productId;
@@ -100,10 +100,10 @@ class OrderItem {
   final List<OrderItemTopping> toppings;
 
   OrderLineCharge get charge => OrderLineCharge(
-        quantity: quantity,
-        unitPrice: unitPrice,
-        toppings: [for (final t in toppings) ToppingCharge(t.unitPrice, t.portions)],
-      );
+    quantity: quantity,
+    unitPrice: unitPrice,
+    toppings: [for (final t in toppings) ToppingCharge(t.unitPrice, t.portions)],
+  );
 
   int get total => lineTotal(charge);
 }
@@ -127,30 +127,32 @@ class Order {
     this.createdAt,
     this.batchId,
     this.batchName,
+    this.batchStatus,
     this.isLateAddition = false,
     this.items = const [],
   });
 
   factory Order.fromRow(Map<String, dynamic> r, List<OrderItem> items) => Order(
-        id: r['id'] as String,
-        code: r['code'] as String? ?? '',
-        status: OrderStatus.fromCode(r['status'] as String?),
-        deliveryMethod: DeliveryMethod.fromCode(r['delivery_method'] as String?),
-        customerId: r['customer_id'] as String? ?? '',
-        customerName: r['customer_name'] as String?,
-        customerPhone: r['customer_phone'] as String?,
-        deliveryAddress: r['delivery_address'] as String?,
-        shipperName: r['shipper_name'] as String?,
-        dueDate: parseDateKey(r['due_date'] as String?),
-        dueTime: r['due_time'] as String?,
-        note: r['note'] as String?,
-        createdByName: r['created_by_name'] as String?,
-        createdAt: r['created_at'] as String?,
-        batchId: r['batch_id'] as String?,
-        batchName: r['batch_name'] as String?,
-        isLateAddition: (r['is_late_addition'] as int? ?? 0) != 0,
-        items: items,
-      );
+    id: r['id'] as String,
+    code: r['code'] as String? ?? '',
+    status: OrderStatus.fromCode(r['status'] as String?),
+    deliveryMethod: DeliveryMethod.fromCode(r['delivery_method'] as String?),
+    customerId: r['customer_id'] as String? ?? '',
+    customerName: r['customer_name'] as String?,
+    customerPhone: r['customer_phone'] as String?,
+    deliveryAddress: r['delivery_address'] as String?,
+    shipperName: r['shipper_name'] as String?,
+    dueDate: parseDateKey(r['due_date'] as String?),
+    dueTime: r['due_time'] as String?,
+    note: r['note'] as String?,
+    createdByName: r['created_by_name'] as String?,
+    createdAt: r['created_at'] as String?,
+    batchId: r['batch_id'] as String?,
+    batchName: r['batch_name'] as String?,
+    batchStatus: r['batch_status'] == null ? null : BatchStatus.fromCode(r['batch_status'] as String?),
+    isLateAddition: (r['is_late_addition'] as int? ?? 0) != 0,
+    items: items,
+  );
 
   final String id;
   final String code;
@@ -173,6 +175,9 @@ class Order {
   final String? batchId;
   final String? batchName;
 
+  /// Trạng thái đợt của đơn (null = chưa gán / đợt không còn trên máy).
+  final BatchStatus? batchStatus;
+
   /// "Đơn đặt thêm": gán vào đợt khi đợt đã từ Nấu bánh trở đi.
   final bool isLateAddition;
   final List<OrderItem> items;
@@ -188,27 +193,27 @@ class Order {
 
   /// Đầu vào cho bộ tính đợt (lib/core/calc/batch_calc.dart).
   BatchOrderInput get batchInput => BatchOrderInput(
-        statusCode: status.code,
-        isLateAddition: isLateAddition,
-        lines: [
-          for (final i in items)
-            BatchLineInput(
-              productId: i.productId,
-              name: i.productName,
-              quantity: i.quantity,
-              unitPrice: i.unitPrice,
-              toppings: [
-                for (final t in i.toppings)
-                  BatchToppingInput(
-                    toppingId: t.toppingId,
-                    name: t.toppingName,
-                    unitPrice: t.unitPrice,
-                    portionsPerItem: t.portions,
-                  ),
-              ],
-            ),
-        ],
-      );
+    statusCode: status.code,
+    isLateAddition: isLateAddition,
+    lines: [
+      for (final i in items)
+        BatchLineInput(
+          productId: i.productId,
+          name: i.productName,
+          quantity: i.quantity,
+          unitPrice: i.unitPrice,
+          toppings: [
+            for (final t in i.toppings)
+              BatchToppingInput(
+                toppingId: t.toppingId,
+                name: t.toppingName,
+                unitPrice: t.unitPrice,
+                portionsPerItem: t.portions,
+              ),
+          ],
+        ),
+    ],
+  );
 
   /// "Thứ Bảy, 25/10 – 14:30" hoặc null.
   String? get dueText => formatDueDate(dueDate, dueTime);

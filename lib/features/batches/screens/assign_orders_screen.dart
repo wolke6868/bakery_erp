@@ -66,7 +66,13 @@ class _AssignOrdersScreenState extends State<AssignOrdersScreen> {
               message: 'Không có đơn nào chưa gán đợt.\n(Chỉ gom được đơn Mới / Chờ giao.)',
             );
           }
-          final shown = all
+          // Đơn của cùng 1 khách đứng cạnh nhau (chỉ sắp xếp hiển thị, không gộp đơn).
+          final perCustomer = <String, int>{};
+          for (final o in all) {
+            perCustomer[o.customerId] = (perCustomer[o.customerId] ?? 0) + 1;
+          }
+          final shown = groupKeepingOrder(all, (o) => o.customerId)
+              .expand((g) => g)
               .where((o) => matchesSearch(_query, texts: [o.customerName, o.code], phones: [o.customerPhone]))
               .toList();
           return Column(
@@ -125,7 +131,15 @@ class _AssignOrdersScreenState extends State<AssignOrdersScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 const SizedBox(height: 2),
-                                OrderLabels(order: o),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  children: [
+                                    OrderLabels(order: o),
+                                    if ((perCustomer[o.customerId] ?? 0) > 1)
+                                      _ManyOrdersChip(perCustomer[o.customerId]!),
+                                  ],
+                                ),
                                 const SizedBox(height: 2),
                                 Text(
                                   [o.itemsText, o.dueText ?? 'Chưa hẹn ngày', o.code].join('\n'),
@@ -177,6 +191,26 @@ class _AssignOrdersScreenState extends State<AssignOrdersScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Nhãn "Khách có X đơn" (đơn của cùng khách đứng cạnh nhau).
+class _ManyOrdersChip extends StatelessWidget {
+  const _ManyOrdersChip(this.count);
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(color: colors.secondaryContainer, borderRadius: BorderRadius.circular(8)),
+      child: Text(
+        'Khách có $count đơn',
+        style: TextStyle(fontSize: 12, color: colors.onSecondaryContainer, fontWeight: FontWeight.w600),
       ),
     );
   }

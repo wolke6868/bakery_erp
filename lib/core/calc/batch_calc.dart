@@ -214,5 +214,38 @@ BatchSummary summarizeBatch(Iterable<BatchOrderInput> orders) {
 
 /// Đổi trạng thái đợt [from] → [to] có biến MỌI đơn của đợt thành đơn chính không.
 /// Chỉ khi lùi Nấu bánh → Lên đơn.
-bool clearsLateFlags(BatchStatus from, BatchStatus to) =>
-    from == BatchStatus.cooking && to == BatchStatus.collecting;
+bool clearsLateFlags(BatchStatus from, BatchStatus to) => from == BatchStatus.cooking && to == BatchStatus.collecting;
+
+// ---------------------------------------------------------------------------
+// Khách có nhiều đơn (bước 3.3b) – KHÔNG gộp dữ liệu đơn, chỉ gợi ý và nhóm khi hiển thị.
+// ---------------------------------------------------------------------------
+
+/// Đơn "chưa giao" của khách (để gợi ý khi tạo đơn mới): Mới / Chờ giao / Treo.
+bool isPendingOrderStatus(String code) => code == 'new' || code == 'awaiting_delivery' || code == 'on_hold';
+
+/// Gợi ý chính khi tạo đơn mới cho khách đang có đơn chưa giao.
+enum ExistingOrderAdvice {
+  /// Thêm bánh vào đơn cũ (đơn cũ chưa gán đợt hoặc đợt đang Lên đơn).
+  addToExisting,
+
+  /// Tạo đơn mới (mọi đơn cũ thuộc đợt đã Nấu bánh trở đi → đơn mới là Đơn đặt thêm).
+  createNew,
+}
+
+/// [batchStatuses]: trạng thái đợt của từng đơn cũ (null = chưa gán đợt).
+/// Có ít nhất 1 đơn cũ chưa gán / thuộc đợt Lên đơn → gợi ý thêm vào đơn cũ; còn lại → tạo mới.
+ExistingOrderAdvice adviseForExistingOrders(Iterable<BatchStatus?> batchStatuses) =>
+    batchStatuses.any(canAddToExistingOrder) ? ExistingOrderAdvice.addToExisting : ExistingOrderAdvice.createNew;
+
+/// Đơn cũ có nên được thêm bánh vào không (chưa gán đợt hoặc đợt đang Lên đơn).
+bool canAddToExistingOrder(BatchStatus? batchStatus) => batchStatus == null || batchStatus == BatchStatus.collecting;
+
+/// Nhóm [items] theo khóa (ví dụ id khách), GIỮ thứ tự lần đầu gặp; trong nhóm giữ thứ tự gốc.
+/// Dùng để đơn của cùng 1 khách đứng cạnh nhau.
+List<List<T>> groupKeepingOrder<T>(Iterable<T> items, String Function(T item) keyOf) {
+  final groups = <String, List<T>>{};
+  for (final item in items) {
+    groups.putIfAbsent(keyOf(item), () => []).add(item);
+  }
+  return groups.values.toList();
+}

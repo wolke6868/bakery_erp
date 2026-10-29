@@ -114,9 +114,7 @@ class _OrderCard extends StatelessWidget {
               const SizedBox(height: 4),
               Row(
                 children: [
-                  Expanded(
-                    child: Text(order.code, style: theme.textTheme.bodySmall),
-                  ),
+                  Expanded(child: Text(order.code, style: theme.textTheme.bodySmall)),
                   Text(
                     formatVnd(order.total),
                     style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),

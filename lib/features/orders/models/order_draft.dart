@@ -33,14 +33,8 @@ class ToppingDraft {
   /// Topping còn đang dùng trong danh mục.
   final bool active;
 
-  ToppingDraft copy() => ToppingDraft(
-        id: id,
-        toppingId: toppingId,
-        name: name,
-        unitPrice: unitPrice,
-        portions: portions,
-        active: active,
-      );
+  ToppingDraft copy() =>
+      ToppingDraft(id: id, toppingId: toppingId, name: name, unitPrice: unitPrice, portions: portions, active: active);
 }
 
 /// Dòng bánh đang sửa.
@@ -76,24 +70,24 @@ class LineDraft {
   bool get isCustomPrice => listPrice != null && unitPrice != listPrice;
 
   OrderLineCharge get charge => OrderLineCharge(
-        quantity: quantity,
-        unitPrice: unitPrice,
-        toppings: [for (final t in toppings) ToppingCharge(t.unitPrice, t.portions)],
-      );
+    quantity: quantity,
+    unitPrice: unitPrice,
+    toppings: [for (final t in toppings) ToppingCharge(t.unitPrice, t.portions)],
+  );
 
   int get total => lineTotal(charge);
 
   LineDraft copy() => LineDraft(
-        id: id,
-        productId: productId,
-        productName: productName,
-        listPrice: listPrice,
-        unitPrice: unitPrice,
-        quantity: quantity,
-        note: note,
-        toppings: [for (final t in toppings) t.copy()],
-        productActive: productActive,
-      );
+    id: id,
+    productId: productId,
+    productName: productName,
+    listPrice: listPrice,
+    unitPrice: unitPrice,
+    quantity: quantity,
+    note: note,
+    toppings: [for (final t in toppings) t.copy()],
+    productActive: productActive,
+  );
 }
 
 /// Toàn bộ đơn đang tạo / sửa.
@@ -111,8 +105,8 @@ class OrderDraft {
     this.note = '',
     this.batchId,
     List<LineDraft>? lines,
-  })  : originalBatchId = batchId,
-        lines = lines ?? [];
+  }) : originalBatchId = batchId,
+       lines = lines ?? [];
 
   /// null = đơn mới.
   final String? id;

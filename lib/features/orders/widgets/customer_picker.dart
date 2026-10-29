@@ -14,10 +14,7 @@ import '../models/order_draft.dart';
 /// Chọn khách cho đơn: bảng chọn tìm không dấu theo tên / SĐT (chỉ khách đang dùng)
 /// + "Tạo nhanh khách" (tạo xong chọn sẵn). Trả về null nếu đóng mà không chọn.
 Future<DraftCustomer?> pickCustomer(BuildContext context, String storeId) async {
-  final rows = await appDb.getAll(
-    'SELECT * FROM customers WHERE store_id = ? AND is_active = 1',
-    [storeId],
-  );
+  final rows = await appDb.getAll('SELECT * FROM customers WHERE store_id = ? AND is_active = 1', [storeId]);
   final customers = rows.map(Customer.fromRow).toList();
   if (!context.mounted) return null;
 
@@ -43,11 +40,7 @@ Future<DraftCustomer?> pickCustomer(BuildContext context, String storeId) async 
 }
 
 /// Hộp "Tạo nhanh khách": tên + SĐT, đúng quy tắc không trùng tên. Trả về khách vừa tạo.
-Future<DraftCustomer?> showQuickCustomerDialog(
-  BuildContext context, {
-  required String storeId,
-  String initial = '',
-}) {
+Future<DraftCustomer?> showQuickCustomerDialog(BuildContext context, {required String storeId, String initial = ''}) {
   // Chữ đang tìm toàn là số → điền vào ô SĐT, còn lại điền vào ô tên.
   final isPhone = RegExp(r'^[\d\s.+]+$').hasMatch(initial) && initial.trim().isNotEmpty;
   return showDialog<DraftCustomer>(

@@ -10,12 +10,15 @@ import 'order_status_chip.dart';
 /// - Đơn đặt thêm: nhãn cam.
 /// - Trạng thái khác "Mới" (Chờ giao, Đã giao, Treo, Hủy): thêm nhãn trạng thái.
 class OrderLabels extends StatelessWidget {
-  const OrderLabels({super.key, required this.order, this.showBatch = true});
+  const OrderLabels({super.key, required this.order, this.showBatch = true, this.showAllStatuses = false});
 
   final Order order;
 
   /// Ẩn nhãn đợt (ví dụ trong chi tiết đợt – đã biết đợt nào).
   final bool showBatch;
+
+  /// Hiện cả nhãn "Mới" (ví dụ hộp gợi ý đơn cũ – cần biết rõ trạng thái).
+  final bool showAllStatuses;
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +36,7 @@ class OrderLabels extends StatelessWidget {
                   Icons.bakery_dining,
                 ),
         if (order.isLateAddition) const LateAdditionChip(),
-        if (order.status != OrderStatus.newOrder) OrderStatusChip(order.status),
+        if (showAllStatuses || order.status != OrderStatus.newOrder) OrderStatusChip(order.status),
       ],
     );
   }

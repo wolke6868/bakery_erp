@@ -42,7 +42,7 @@ void main() {
     expect(find.text('1.625'), findsOneWidget);
   });
 
-  testWidgets('Nguyên liệu dự kiến dạng bảng sọc: không tràn', (tester) async {
+  testWidgets('Nguyên liệu (Thử tính / dự kiến) dạng bảng sọc: không tràn', (tester) async {
     const rice = CalcIngredient(
       id: 'i1',
       name: 'Gạo nếp cái hoa vàng loại ngon nhất của vùng Hải Hậu',
@@ -65,7 +65,7 @@ void main() {
       semis: [],
       issues: [],
     );
-    await pumpPhone(tester, const RequirementsView(result: result, striped: true));
+    await pumpPhone(tester, const RequirementsView(result: result));
     expect(tester.takeException(), isNull);
     expect(find.text('Nguyên liệu'), findsOneWidget);
     expect(find.text('Vật tư'), findsOneWidget);

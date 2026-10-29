@@ -20,7 +20,10 @@ class OrderStatusChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(8)),
-      child: Text(status.label, style: TextStyle(fontSize: 12, color: fg, fontWeight: FontWeight.w600)),
+      child: Text(
+        status.label,
+        style: TextStyle(fontSize: 12, color: fg, fontWeight: FontWeight.w600),
+      ),
     );
   }
 }

@@ -15,9 +15,7 @@ import '../widgets/int_stepper.dart';
 /// Kết quả màn sửa dòng: dòng đã sửa, hoặc xóa dòng.
 class LineEditResult {
   const LineEditResult.save(LineDraft this.line) : delete = false;
-  const LineEditResult.delete()
-      : line = null,
-        delete = true;
+  const LineEditResult.delete() : line = null, delete = true;
 
   final LineDraft? line;
   final bool delete;
@@ -29,13 +27,12 @@ Future<LineEditResult?> showOrderLineEditor(
   required String storeId,
   required LineDraft line,
   bool canDelete = false,
-}) =>
-    Navigator.of(context).push<LineEditResult>(
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (_) => OrderLineEditor(storeId: storeId, line: line.copy(), canDelete: canDelete),
-      ),
-    );
+}) => Navigator.of(context).push<LineEditResult>(
+  MaterialPageRoute(
+    fullscreenDialog: true,
+    builder: (_) => OrderLineEditor(storeId: storeId, line: line.copy(), canDelete: canDelete),
+  ),
+);
 
 /// Sửa 1 dòng bánh: số lượng, giá 1 cái (sửa được → "Giá riêng"), ghi chú, topping.
 class OrderLineEditor extends StatefulWidget {
@@ -74,10 +71,7 @@ class _OrderLineEditorState extends State<OrderLineEditor> {
   }
 
   Future<void> _addTopping() async {
-    final rows = await appDb.getAll(
-      'SELECT * FROM toppings WHERE store_id = ? AND is_active = 1',
-      [widget.storeId],
-    );
+    final rows = await appDb.getAll('SELECT * FROM toppings WHERE store_id = ? AND is_active = 1', [widget.storeId]);
     final chosen = {for (final t in _line.toppings) t.toppingId};
     final toppings = rows.map(Topping.fromRow).where((t) => !chosen.contains(t.id)).toList();
     if (!mounted) return;
@@ -148,9 +142,7 @@ class _OrderLineEditorState extends State<OrderLineEditor> {
                       const WarningChip('Giá riêng'),
                       const Spacer(),
                       TextButton(
-                        onPressed: () => setState(
-                          () => _price.text = formatVnNumber(_line.listPrice!, maxDecimals: 0),
-                        ),
+                        onPressed: () => setState(() => _price.text = formatVnNumber(_line.listPrice!, maxDecimals: 0)),
                         child: const Text('Dùng giá bảng giá'),
                       ),
                     ],
@@ -256,11 +248,7 @@ class _OrderLineEditorState extends State<OrderLineEditor> {
                 const SizedBox(width: 8),
               ],
               Expanded(
-                child: FilledButton.icon(
-                  onPressed: _done,
-                  icon: const Icon(Icons.check),
-                  label: const Text('Xong'),
-                ),
+                child: FilledButton.icon(onPressed: _done, icon: const Icon(Icons.check), label: const Text('Xong')),
               ),
             ],
           ),

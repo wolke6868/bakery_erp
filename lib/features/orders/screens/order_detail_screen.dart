@@ -58,10 +58,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               padding: const EdgeInsets.all(16),
               children: [
                 Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 600),
-                    child: _body(context, order),
-                  ),
+                  child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 600), child: _body(context, order)),
                 ),
               ],
             ),
@@ -187,10 +184,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         Row(
           children: [
             Expanded(child: Text('Tổng đơn', style: theme.textTheme.titleLarge)),
-            Text(
-              formatVnd(order.total),
-              style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-            ),
+            Text(formatVnd(order.total), style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
           ],
         ),
         const SizedBox(height: 8),

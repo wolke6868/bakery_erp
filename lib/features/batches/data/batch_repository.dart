@@ -108,18 +108,13 @@ class BatchRepository {
     final from = BatchStatus.fromCode(row['status'] as String?);
     await tx.execute('UPDATE batches SET status = ? WHERE id = ?', [status.code, id]);
     if (clearsLateFlags(from, status)) {
-      await tx.execute(
-        'UPDATE orders SET is_late_addition = 0 WHERE batch_id = ? AND is_late_addition = 1',
-        [id],
-      );
+      await tx.execute('UPDATE orders SET is_late_addition = 0 WHERE batch_id = ? AND is_late_addition = 1', [id]);
     }
   });
 
   /// Đổi tay 1 đơn thành đơn chính / đơn đặt thêm (menu trong chi tiết đợt).
-  Future<void> setLateAddition(String orderId, {required bool late}) => _database.execute(
-    'UPDATE orders SET is_late_addition = ? WHERE id = ?',
-    [late ? 1 : 0, orderId],
-  );
+  Future<void> setLateAddition(String orderId, {required bool late}) =>
+      _database.execute('UPDATE orders SET is_late_addition = ? WHERE id = ?', [late ? 1 : 0, orderId]);
 
   /// Xóa đợt – chỉ khi không còn đơn nào (kể cả Treo / Hủy). Còn đơn → [StateError].
   Future<void> delete(String id) => _database.writeTransaction((tx) async {

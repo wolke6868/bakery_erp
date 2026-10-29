@@ -104,4 +104,41 @@ void main() {
       expect(s.revenue, 0);
     });
   });
+
+  group('gợi ý khi khách đã có đơn chưa giao', () {
+    test('đơn chưa giao = Mới / Chờ giao / Treo', () {
+      expect(isPendingOrderStatus('new'), isTrue);
+      expect(isPendingOrderStatus('awaiting_delivery'), isTrue);
+      expect(isPendingOrderStatus('on_hold'), isTrue);
+      expect(isPendingOrderStatus('delivered'), isFalse);
+      expect(isPendingOrderStatus('cancelled'), isFalse);
+    });
+
+    test('đơn cũ chưa gán đợt → gợi ý thêm vào đơn cũ', () {
+      expect(adviseForExistingOrders([null]), ExistingOrderAdvice.addToExisting);
+    });
+
+    test('đơn cũ thuộc đợt Lên đơn → gợi ý thêm vào đơn cũ', () {
+      expect(adviseForExistingOrders([BatchStatus.collecting]), ExistingOrderAdvice.addToExisting);
+    });
+
+    test('đơn cũ thuộc đợt Nấu bánh / Đang giao → gợi ý tạo đơn mới', () {
+      expect(adviseForExistingOrders([BatchStatus.cooking]), ExistingOrderAdvice.createNew);
+      expect(adviseForExistingOrders([BatchStatus.delivering]), ExistingOrderAdvice.createNew);
+      expect(adviseForExistingOrders([BatchStatus.cooking, BatchStatus.delivering]), ExistingOrderAdvice.createNew);
+    });
+
+    test('nhiều đơn cũ: chỉ cần 1 đơn thêm được → gợi ý thêm vào đơn cũ', () {
+      expect(adviseForExistingOrders([BatchStatus.cooking, null]), ExistingOrderAdvice.addToExisting);
+      expect(adviseForExistingOrders([BatchStatus.cooking, BatchStatus.collecting]), ExistingOrderAdvice.addToExisting);
+      expect(canAddToExistingOrder(BatchStatus.cooking), isFalse);
+    });
+  });
+
+  test('nhóm theo khách: đơn cùng khách đứng cạnh nhau, giữ thứ tự gặp đầu tiên', () {
+    final orders = [('c1', 'A'), ('c2', 'B'), ('c1', 'C'), ('c3', 'D'), ('c2', 'E')];
+    final groups = groupKeepingOrder(orders, (o) => o.$1);
+    expect(groups.map((g) => g.map((o) => o.$2).join()).toList(), ['AC', 'BE', 'D']);
+    expect(groupKeepingOrder(const <(String, String)>[], (o) => o.$1), isEmpty);
+  });
 }

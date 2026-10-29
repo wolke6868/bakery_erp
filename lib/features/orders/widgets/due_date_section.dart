@@ -66,11 +66,7 @@ class DueDateSection extends StatelessWidget {
               ),
             ),
             if (date != null && enabled)
-              IconButton(
-                tooltip: 'Bỏ ngày hẹn',
-                onPressed: () => onChanged(null, null),
-                icon: const Icon(Icons.clear),
-              ),
+              IconButton(tooltip: 'Bỏ ngày hẹn', onPressed: () => onChanged(null, null), icon: const Icon(Icons.clear)),
           ],
         ),
         const SizedBox(height: 8),
@@ -100,10 +96,7 @@ class DueDateSection extends StatelessWidget {
                 onPressed: enabled ? () => _pickTime(context) : null,
               ),
             if (date != null && time != null)
-              ActionChip(
-                label: const Text('Bỏ giờ'),
-                onPressed: enabled ? () => onChanged(date, null) : null,
-              ),
+              ActionChip(label: const Text('Bỏ giờ'), onPressed: enabled ? () => onChanged(date, null) : null),
           ],
         ),
       ],

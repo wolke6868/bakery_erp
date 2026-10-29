@@ -131,6 +131,36 @@ void main() {
     expect((await order(late)).isLateAddition, isTrue);
   });
 
+  test('khách có đơn chưa giao: lấy đúng đơn + trạng thái đợt để gợi ý', () async {
+    final collecting = await batches.insert(storeId: 's1', name: 'Đợt Lên đơn');
+    final cooking = await batches.insert(storeId: 's1', name: 'Đợt đang nấu');
+    await batches.setStatus(cooking, BatchStatus.cooking);
+
+    final delivered = await newOrder();
+    await db.execute("UPDATE orders SET status = 'delivered' WHERE id = ?", [delivered]);
+    expect(await orders.loadPendingForCustomer('s1', 'c1'), isEmpty);
+
+    // Chỉ có đơn ở đợt đang nấu → gợi ý tạo đơn mới.
+    final inCooking = await newOrder(batchId: cooking);
+    var pending = await orders.loadPendingForCustomer('s1', 'c1');
+    expect(pending.map((o) => o.id), [inCooking]);
+    expect(pending.single.batchStatus, BatchStatus.cooking);
+    expect(adviseForExistingOrders(pending.map((o) => o.batchStatus)), ExistingOrderAdvice.createNew);
+
+    // Thêm đơn Treo ở đợt Lên đơn → gợi ý thêm vào đơn cũ.
+    final onHold = await newOrder(batchId: collecting);
+    await db.execute("UPDATE orders SET status = 'on_hold' WHERE id = ?", [onHold]);
+    pending = await orders.loadPendingForCustomer('s1', 'c1');
+    expect(pending.map((o) => o.id).toSet(), {inCooking, onHold});
+    expect(adviseForExistingOrders(pending.map((o) => o.batchStatus)), ExistingOrderAdvice.addToExisting);
+
+    // Đơn chưa gán đợt → batchStatus null → thêm vào đơn cũ.
+    final unassigned = await newOrder();
+    pending = await orders.loadPendingForCustomer('s1', 'c1');
+    expect(pending.firstWhere((o) => o.id == unassigned).batchStatus, isNull);
+    expect(await orders.loadPendingForCustomer('s1', 'c-khac'), isEmpty);
+  });
+
   test('đổi tay: đơn chính ↔ đơn đặt thêm', () async {
     final b = await batches.insert(storeId: 's1', name: 'Đợt Tết');
     final o = await newOrder(batchId: b);

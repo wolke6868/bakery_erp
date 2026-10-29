@@ -20,19 +20,17 @@ class OrderRepository {
   /// Các bảng cần theo dõi (truy vấn nhiều bảng – CLAUDE.md: khai báo rõ).
   static const watchedTables = ['orders', 'order_items', 'order_item_toppings', 'customers', 'batches'];
 
-  static const _orderSql = 'SELECT o.*, c.name AS customer_name, c.phone AS customer_phone, b.name AS batch_name '
+  static const _orderSql =
+      'SELECT o.*, c.name AS customer_name, c.phone AS customer_phone, b.name AS batch_name, b.status AS batch_status '
       'FROM orders o LEFT JOIN customers c ON c.id = o.customer_id LEFT JOIN batches b ON b.id = o.batch_id';
 
   /// Tất cả đơn của cửa hàng (mới nhất trước), kèm dòng bánh để tính tổng. Tự cập nhật.
-  Stream<List<Order>> watchAll(String storeId) =>
-      _database.onChange(watchedTables).asyncMap((_) => loadAll(storeId));
+  Stream<List<Order>> watchAll(String storeId) => _database.onChange(watchedTables).asyncMap((_) => loadAll(storeId));
 
   Future<List<Order>> loadAll(String storeId) async {
     final orders = await _database.getAll('$_orderSql WHERE o.store_id = ?', [storeId]);
     final items = await _loadItems('WHERE oi.store_id = ?', [storeId]);
-    final result = [
-      for (final o in orders) Order.fromRow(o, items[o['id']] ?? const []),
-    ];
+    final result = [for (final o in orders) Order.fromRow(o, items[o['id']] ?? const [])];
     // Đơn vừa tạo trên máy (chưa có created_at từ server) lên đầu, rồi mới nhất trước.
     result.sort((a, b) {
       final ca = a.createdAt ?? '9999';
@@ -41,6 +39,12 @@ class OrderRepository {
       return byCreated != 0 ? byCreated : b.code.compareTo(a.code);
     });
     return result;
+  }
+
+  /// Đơn CHƯA GIAO (Mới / Chờ giao / Treo) của 1 khách – để gợi ý khi tạo đơn mới.
+  Future<List<Order>> loadPendingForCustomer(String storeId, String customerId) async {
+    final orders = await loadAll(storeId);
+    return orders.where((o) => o.customerId == customerId && isPendingOrderStatus(o.status.code)).toList();
   }
 
   /// Một đơn (null nếu đã bị xóa). Tự cập nhật.
@@ -69,9 +73,7 @@ class OrderRepository {
     }
     final items = <String, List<OrderItem>>{};
     for (final r in itemRows) {
-      items.putIfAbsent(r['order_id'] as String, () => []).add(
-            OrderItem.fromRow(r, toppings[r['id']] ?? const []),
-          );
+      items.putIfAbsent(r['order_id'] as String, () => []).add(OrderItem.fromRow(r, toppings[r['id']] ?? const []));
     }
     return items;
   }
@@ -81,10 +83,9 @@ class OrderRepository {
   Future<OrderDraft?> loadDraft(String id) async {
     final order = await loadOne(id);
     if (order == null) return null;
-    final customer = await _database.getOptional(
-      'SELECT id, name, phone, address FROM customers WHERE id = ?',
-      [order.customerId],
-    );
+    final customer = await _database.getOptional('SELECT id, name, phone, address FROM customers WHERE id = ?', [
+      order.customerId,
+    ]);
     final productRows = await _database.getAll(
       'SELECT id, price, is_active FROM products WHERE id IN (SELECT product_id FROM order_items WHERE order_id = ?)',
       [id],
@@ -174,9 +175,21 @@ class OrderRepository {
           'delivery_address, shipper_name, due_date, due_time, note, batch_id, is_late_addition, '
           'created_by, created_by_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           [
-            orderId, storeId, code, customer.id, OrderStatus.newOrder.code, draft.method.code,
-            address, shipper, dueDate, dueTime, _nullIfEmpty(draft.note),
-            draft.batchId, await _lateFlag(tx, draft.batchId) ? 1 : 0, userId, userName,
+            orderId,
+            storeId,
+            code,
+            customer.id,
+            OrderStatus.newOrder.code,
+            draft.method.code,
+            address,
+            shipper,
+            dueDate,
+            dueTime,
+            _nullIfEmpty(draft.note),
+            draft.batchId,
+            await _lateFlag(tx, draft.batchId) ? 1 : 0,
+            userId,
+            userName,
           ],
         );
       } else {
@@ -193,10 +206,11 @@ class OrderRepository {
         );
         // Đổi đợt → tính lại cờ "Đơn đặt thêm" theo đợt mới; giữ đợt thì giữ cờ cũ.
         if (draft.batchId != draft.originalBatchId) {
-          await tx.execute(
-            'UPDATE orders SET batch_id = ?, is_late_addition = ? WHERE id = ?',
-            [draft.batchId, await _lateFlag(tx, draft.batchId) ? 1 : 0, orderId],
-          );
+          await tx.execute('UPDATE orders SET batch_id = ?, is_late_addition = ? WHERE id = ?', [
+            draft.batchId,
+            await _lateFlag(tx, draft.batchId) ? 1 : 0,
+            orderId,
+          ]);
         }
       }
       await _saveLines(tx, storeId, orderId, draft.lines);
@@ -224,14 +238,25 @@ class OrderRepository {
         await tx.execute(
           'INSERT INTO order_items (id, store_id, order_id, product_id, product_name, unit_price, quantity, note) '
           'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-          [itemId, storeId, orderId, line.productId, line.productName, line.unitPrice, line.quantity, _nullIfEmpty(line.note)],
+          [
+            itemId,
+            storeId,
+            orderId,
+            line.productId,
+            line.productName,
+            line.unitPrice,
+            line.quantity,
+            _nullIfEmpty(line.note),
+          ],
         );
       } else {
         itemId = line.id!;
-        await tx.execute(
-          'UPDATE order_items SET unit_price = ?, quantity = ?, note = ? WHERE id = ?',
-          [line.unitPrice, line.quantity, _nullIfEmpty(line.note), itemId],
-        );
+        await tx.execute('UPDATE order_items SET unit_price = ?, quantity = ?, note = ? WHERE id = ?', [
+          line.unitPrice,
+          line.quantity,
+          _nullIfEmpty(line.note),
+          itemId,
+        ]);
       }
       await _saveToppings(tx, storeId, itemId, line.toppings);
     }

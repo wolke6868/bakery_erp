@@ -79,6 +79,55 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
     if (ok) await _repo.removeOrder(order.id);
   }
 
+  /// Khách đang mở nhóm (mặc định thu gọn).
+  final _expanded = <String>{};
+
+  /// Đơn hợp lệ: đơn chính trước, đơn đặt thêm sau; khách có ≥ 2 đơn gom thành 1 dòng nhóm
+  /// (bấm để mở / thu). Nhóm chỉ để hiển thị – KHÔNG gộp dữ liệu đơn.
+  List<Widget> _validOrderList(List<Order> valid) {
+    final sorted = [...valid.where((o) => !o.isLateAddition), ...valid.where((o) => o.isLateAddition)];
+    final groups = groupKeepingOrder(sorted, (o) => o.customerId);
+    Widget tile(Order o) => _OrderTile(order: o, onRemove: () => _removeOrder(o), onToggleLate: () => _toggleLate(o));
+
+    final widgets = <Widget>[];
+    var lateHeaderShown = false;
+    for (final group in groups) {
+      final lateOnly = group.every((o) => o.isLateAddition);
+      if (lateOnly && !lateHeaderShown) {
+        lateHeaderShown = true;
+        final count = groups.where((g) => g.every((o) => o.isLateAddition)).fold(0, (n, g) => n + g.length);
+        widgets.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 4),
+            child: Text(
+              'Đơn đặt thêm ($count)',
+              style: TextStyle(color: lateAdditionColor, fontWeight: FontWeight.w700),
+            ),
+          ),
+        );
+      }
+      if (group.length == 1) {
+        widgets.add(tile(group.single));
+        continue;
+      }
+      final customerId = group.first.customerId;
+      final open = _expanded.contains(customerId);
+      widgets.add(
+        _CustomerGroupRow(
+          orders: group,
+          expanded: open,
+          onTap: () => setState(() => open ? _expanded.remove(customerId) : _expanded.add(customerId)),
+        ),
+      );
+      if (open) {
+        for (final o in group) {
+          widgets.add(Padding(padding: const EdgeInsets.only(left: 16), child: tile(o)));
+        }
+      }
+    }
+    return widgets;
+  }
+
   Future<void> _toggleLate(Order order) async {
     final toLate = !order.isLateAddition;
     final ok = await showConfirmDialog(
@@ -159,8 +208,6 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
     final batch = data.batch;
     final s = data.summary;
     final valid = data.orders.where((o) => o.status.isValid);
-    final main = valid.where((o) => !o.isLateAddition).toList();
-    final late = valid.where((o) => o.isLateAddition).toList();
     final invalid = data.orders.where((o) => !o.status.isValid).toList();
     final next = batch.status.next;
     final previous = batch.status.previous;
@@ -224,18 +271,7 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
           Text('Đợt đã Hoàn thành, không gom thêm đơn.', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
         if (data.orders.isEmpty)
           Text('Chưa có đơn nào. Bấm "Gom đơn" để thêm.', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
-        for (final o in main) _OrderTile(order: o, onRemove: () => _removeOrder(o), onToggleLate: () => _toggleLate(o)),
-        if (late.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.only(top: 8, bottom: 4),
-            child: Text(
-              'Đơn đặt thêm (${late.length})',
-              style: TextStyle(color: lateAdditionColor, fontWeight: FontWeight.w700),
-            ),
-          ),
-          for (final o in late)
-            _OrderTile(order: o, onRemove: () => _removeOrder(o), onToggleLate: () => _toggleLate(o)),
-        ],
+        ..._validOrderList(valid.toList()),
         if (invalid.isNotEmpty) ...[
           Padding(
             padding: const EdgeInsets.only(top: 8, bottom: 4),
@@ -451,7 +487,7 @@ class _Requirements extends StatelessWidget {
               style: TextStyle(color: Colors.orange.shade900),
             ),
           ),
-        RequirementsView(result: result, striped: true),
+        RequirementsView(result: result),
       ],
     );
   }
@@ -478,6 +514,57 @@ class _MoneyRow extends StatelessWidget {
           Expanded(child: Text(label, style: style)),
           Text(formatVnd(amount), style: style),
         ],
+      ),
+    );
+  }
+}
+
+/// Dòng nhóm "Tên khách – X đơn · Y bánh · Z đ" cho khách có ≥ 2 đơn trong đợt.
+class _CustomerGroupRow extends StatelessWidget {
+  const _CustomerGroupRow({required this.orders, required this.expanded, required this.onTap});
+
+  final List<Order> orders;
+  final bool expanded;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final items = orders.fold(0, (n, o) => n + o.itemCount);
+    final total = orders.fold(0, (n, o) => n + o.total);
+    final late = orders.where((o) => o.isLateAddition).length;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      color: theme.colorScheme.secondaryContainer.withValues(alpha: 0.5),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              Icon(expanded ? Icons.expand_less : Icons.expand_more),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${orders.first.customerName ?? '(khách đã bị xóa)'} – ${orders.length} đơn',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 2),
+                    Text('$items bánh · ${formatVnd(total)}'),
+                    if (late > 0) ...[
+                      const SizedBox(height: 4),
+                      LateAdditionChip(label: late == orders.length ? 'Đơn đặt thêm' : '$late đơn đặt thêm'),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
