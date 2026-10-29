@@ -43,12 +43,16 @@ class CalcIngredient {
     this.purchaseUnit,
     this.purchaseFactor,
     this.batchYield,
+    this.isPinned = false,
   });
 
   final String id;
   final String name;
   final IngredientKind kind;
   final String baseUnit;
+
+  /// Nguyên liệu chính (ghim): đứng đầu, in đậm trong bảng tổng (chỉ ảnh hưởng hiển thị).
+  final bool isPinned;
 
   /// Đơn vị mua + hệ số (Nguyên liệu / Vật tư). Bán thành phẩm: null.
   final String? purchaseUnit;

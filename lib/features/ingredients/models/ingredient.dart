@@ -15,6 +15,7 @@ class Ingredient {
     this.kind = IngredientKind.raw,
     this.batchYield,
     this.isActive = true,
+    this.isPinned = false,
     this.semiComponentCount = 0,
   });
 
@@ -28,6 +29,7 @@ class Ingredient {
         kind: IngredientKind.fromCode(row['kind'] as String?),
         batchYield: (row['batch_yield'] as num?)?.toDouble(),
         isActive: (row['is_active'] as int? ?? 1) != 0,
+        isPinned: (row['is_pinned'] as int? ?? 0) != 0,
         semiComponentCount: row['semi_component_count'] as int? ?? 0,
       );
 
@@ -49,6 +51,10 @@ class Ingredient {
   /// Bán thành phẩm: 1 mẻ ra bao nhiêu (theo đơn vị gốc).
   final double? batchYield;
   final bool isActive;
+
+  /// Nguyên liệu chính (ghim): đứng đầu, in đậm trong mọi bảng tổng nguyên liệu.
+  /// Chỉ cho Nguyên liệu / Vật tư.
+  final bool isPinned;
 
   /// Bán thành phẩm: số dòng trong công thức mẻ (0 = chưa có công thức).
   final int semiComponentCount;

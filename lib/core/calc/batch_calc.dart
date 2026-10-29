@@ -260,3 +260,29 @@ String? resolvePresetBatch({String? current, String? preset, BatchStatus? preset
   if (preset == null || presetStatus == null || !presetStatus.acceptsOrders) return null;
   return preset;
 }
+
+/// Cách sắp xếp bảng "Bánh cần nấu" / topping (bước 3.3d).
+enum CountSort {
+  /// Theo tên tiếng Việt A→Z (mặc định).
+  name('name', 'Theo tên A→Z'),
+
+  /// Theo tổng số lượng nhiều → ít (bằng nhau thì theo tên).
+  quantity('quantity', 'Theo số lượng nhiều → ít');
+
+  const CountSort(this.code, this.label);
+  final String code;
+  final String label;
+
+  static CountSort fromCode(String? code) => values.firstWhere((s) => s.code == code, orElse: () => CountSort.name);
+}
+
+/// Sắp xếp bảng số lượng theo [sort] (không đổi danh sách gốc).
+List<SplitCount> sortCounts(Iterable<SplitCount> items, CountSort sort) {
+  return [...items]..sort((a, b) {
+    if (sort == CountSort.quantity) {
+      final byTotal = b.total.compareTo(a.total);
+      if (byTotal != 0) return byTotal;
+    }
+    return compareVietnamese(a.name, b.name);
+  });
+}

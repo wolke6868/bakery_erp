@@ -45,6 +45,9 @@ class _IngredientFormScreenState extends State<IngredientFormScreen> {
   String? _storeId;
   IngredientKind _kind = IngredientKind.raw;
 
+  /// Nguyên liệu chính (ghim) – chỉ cho Nguyên liệu / Vật tư.
+  bool _pinned = false;
+
   /// Đang được dùng ở đâu (khóa đơn vị gốc / khóa đổi Loại).
   IngredientUsage? _usage;
 
@@ -73,6 +76,7 @@ class _IngredientFormScreenState extends State<IngredientFormScreen> {
         final item = Ingredient.fromRow(row);
         _storeId = row['store_id'] as String?;
         _kind = item.kind;
+        _pinned = item.isPinned;
         _name.text = item.name;
         _baseUnit.text = item.baseUnit;
         _purchaseUnit.text = item.purchaseUnit;
@@ -142,6 +146,7 @@ class _IngredientFormScreenState extends State<IngredientFormScreen> {
           purchaseUnit: purchaseUnit,
           purchaseFactor: factor,
           batchYield: batchYield,
+          isPinned: _pinned,
         );
       } else {
         id = await _repo.insert(
@@ -152,6 +157,7 @@ class _IngredientFormScreenState extends State<IngredientFormScreen> {
           purchaseUnit: purchaseUnit,
           purchaseFactor: factor,
           batchYield: batchYield,
+          isPinned: _pinned,
         );
       }
       if (!mounted) return;
@@ -202,6 +208,14 @@ class _IngredientFormScreenState extends State<IngredientFormScreen> {
           onChanged: (kind) => setState(() => _kind = kind),
           lockedReason: (usage != null && usage.locksKind) ? usage.kindLockReason : null,
         ),
+        if (!_isSemi)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _pinned,
+            onChanged: (v) => setState(() => _pinned = v),
+            title: const Text('📌 Nguyên liệu chính – luôn hiện đầu bảng'),
+            subtitle: const Text('Đứng đầu và in đậm trong bảng tổng nguyên liệu (Đợt bánh, Thử tính…)'),
+          ),
         formGap,
         UnitField(
           controller: _baseUnit,

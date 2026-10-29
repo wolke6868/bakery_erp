@@ -154,12 +154,13 @@ class IngredientRepository {
     String? purchaseUnit,
     double? purchaseFactor,
     double? batchYield,
+    bool isPinned = false,
   }) async {
     final id = newId();
     final semi = kind == IngredientKind.semi;
     await appDb.execute(
       'INSERT INTO ingredients (id, store_id, name, kind, base_unit, purchase_unit, '
-      'purchase_factor, batch_yield, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)',
+      'purchase_factor, batch_yield, is_pinned, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)',
       [
         id,
         storeId,
@@ -169,6 +170,8 @@ class IngredientRepository {
         semi ? null : purchaseUnit,
         semi ? null : purchaseFactor,
         semi ? batchYield : null,
+        // Ghim chỉ cho Nguyên liệu / Vật tư.
+        !semi && isPinned ? 1 : 0,
       ],
     );
     return id;
@@ -183,11 +186,12 @@ class IngredientRepository {
     String? purchaseUnit,
     double? purchaseFactor,
     double? batchYield,
+    bool isPinned = false,
   }) {
     final semi = kind == IngredientKind.semi;
     return appDb.execute(
       'UPDATE ingredients SET name = ?, kind = ?, base_unit = ?, purchase_unit = ?, '
-      'purchase_factor = ?, batch_yield = ? WHERE id = ?',
+      'purchase_factor = ?, batch_yield = ?, is_pinned = ? WHERE id = ?',
       [
         name,
         kind.code,
@@ -195,6 +199,7 @@ class IngredientRepository {
         semi ? null : purchaseUnit,
         semi ? null : purchaseFactor,
         semi ? batchYield : null,
+        !semi && isPinned ? 1 : 0,
         id,
       ],
     );

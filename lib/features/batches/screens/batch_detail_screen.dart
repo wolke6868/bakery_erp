@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/calc/batch_calc.dart';
 import '../../../core/calc/recipe_calc.dart';
 import '../../../core/data/calc_data_repository.dart';
+import '../../../core/platform/local_prefs.dart';
 import '../../../core/utils/vn_number.dart';
 import '../../../core/widgets/catalog/catalog_widgets.dart';
 import '../../../core/widgets/requirements_view.dart';
@@ -86,6 +87,15 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
       confirmLabel: 'Bỏ khỏi đợt',
     );
     if (ok) await _repo.removeOrder(order.id);
+  }
+
+  /// Cách sắp xếp bảng "Bánh cần nấu" / topping – nhớ trên máy (localStorage).
+  static const _countSortKey = 'batch_count_sort';
+  CountSort _countSort = CountSort.fromCode(readLocalPref(_countSortKey));
+
+  void _setCountSort(CountSort sort) {
+    writeLocalPref(_countSortKey, sort.code);
+    setState(() => _countSort = sort);
   }
 
   /// Khách đang mở nhóm (mặc định thu gọn).
@@ -308,11 +318,25 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
         const SectionTitle('Bánh cần nấu'),
         if (s.products.isEmpty)
           Text('Chưa có bánh nào.', style: TextStyle(color: theme.colorScheme.onSurfaceVariant))
-        else
-          _SplitTable(firstHeader: 'Bánh', rows: s.products),
+        else ...[
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final sort in CountSort.values)
+                ChoiceChip(
+                  label: Text(sort.label),
+                  selected: _countSort == sort,
+                  onSelected: (_) => _setCountSort(sort),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          _SplitTable(firstHeader: 'Bánh', rows: sortCounts(s.products, _countSort)),
+        ],
         if (s.toppings.isNotEmpty) ...[
           const SizedBox(height: 12),
-          _SplitTable(firstHeader: 'Topping (phần)', rows: s.toppings),
+          _SplitTable(firstHeader: 'Topping (phần)', rows: sortCounts(s.toppings, _countSort)),
         ],
 
         // ---- Nguyên liệu dự kiến ----
@@ -442,9 +466,9 @@ class _SplitTable extends StatelessWidget {
     return StripedTable(
       columns: [
         StripedColumn(firstHeader),
-        const StripedColumn('Chính', numeric: true),
-        StripedColumn('Thêm', numeric: true, headerColor: lateAdditionColor),
-        const StripedColumn('Tổng', numeric: true),
+        const StripedColumn('Chính', numeric: true, align: TextAlign.center),
+        StripedColumn('Thêm', numeric: true, headerColor: lateAdditionColor, align: TextAlign.center),
+        const StripedColumn('Tổng', numeric: true, align: TextAlign.center),
       ],
       rows: [
         for (final r in rows)

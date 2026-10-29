@@ -1,12 +1,30 @@
 import 'package:flutter/material.dart';
 
+import '../utils/vietnamese_text.dart';
+
+/// QUY TẮC SẮP XẾP DÙNG CHUNG cho mọi bảng tổng nguyên liệu (Nguyên liệu dự kiến của Đợt,
+/// Thử tính, sau này Đi chợ / Báo cáo): nguyên liệu GHIM (Nguyên liệu chính) đứng đầu,
+/// phần còn lại – và trong nhóm ghim – sắp theo tên tiếng Việt.
+List<T> sortPinnedThenName<T>(
+  Iterable<T> items, {
+  required bool Function(T item) isPinned,
+  required String Function(T item) nameOf,
+}) {
+  return [...items]..sort((a, b) {
+    final pa = isPinned(a);
+    final pb = isPinned(b);
+    if (pa != pb) return pa ? -1 : 1;
+    return compareVietnamese(nameOf(a), nameOf(b));
+  });
+}
+
 /// Một cột của [StripedTable].
 class StripedColumn {
-  const StripedColumn(this.label, {this.numeric = false, this.flex, this.headerColor});
+  const StripedColumn(this.label, {this.numeric = false, this.flex, this.headerColor, this.align});
 
   final String label;
 
-  /// Cột số: căn phải.
+  /// Cột số: căn phải (trừ khi [align] khác).
   final bool numeric;
 
   /// Chiều rộng theo tỷ lệ (chữ dài tự xuống dòng). null: cột chữ = 1 phần;
@@ -15,13 +33,25 @@ class StripedColumn {
 
   /// Màu chữ tiêu đề (ví dụ cam cho cột "Thêm").
   final Color? headerColor;
+
+  /// Căn chữ cả tiêu đề lẫn ô (ví dụ [TextAlign.center]). null: số căn phải, chữ căn trái.
+  final TextAlign? align;
+
+  TextAlign get textAlign => align ?? (numeric ? TextAlign.right : TextAlign.left);
 }
 
-/// Bảng dùng chung (Đợt bánh, sau này Đi chợ, Lời/lỗ, Báo cáo): kẻ hàng ngang,
+/// Bảng dùng chung (Thử tính, Đợt bánh, sau này Đi chợ, Lời/lỗ, Báo cáo): kẻ hàng ngang,
 /// tiêu đề in đậm, các dòng xen kẽ 2 màu nền. Cột số căn phải; tên dài tự xuống dòng
 /// (không tràn ở điện thoại 390px, chữ to 130%).
 class StripedTable extends StatelessWidget {
-  const StripedTable({super.key, required this.columns, required this.rows, this.cellStyle});
+  const StripedTable({
+    super.key,
+    required this.columns,
+    required this.rows,
+    this.cellStyle,
+    this.boldRows = const {},
+    this.sectionBefore = const {},
+  });
 
   final List<StripedColumn> columns;
 
@@ -31,6 +61,12 @@ class StripedTable extends StatelessWidget {
   /// Kiểu chữ riêng cho ô (dòng [row], cột [col]); null = mặc định.
   final TextStyle? Function(int row, int col)? cellStyle;
 
+  /// Dòng in đậm cả dòng (ví dụ nguyên liệu ghim).
+  final Set<int> boldRows;
+
+  /// Dòng phân cách mảnh có chữ, đặt TRƯỚC dòng số [key] (ví dụ {5: 'Vật tư'}).
+  final Map<int, String> sectionBefore;
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -39,7 +75,23 @@ class StripedTable extends StatelessWidget {
 
     Widget cell(String text, StripedColumn col, TextStyle? style) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-      child: Text(text, textAlign: col.numeric ? TextAlign.right : TextAlign.left, style: style),
+      child: Text(text, textAlign: col.textAlign, style: style),
+    );
+
+    TableRow section(String label) => TableRow(
+      decoration: BoxDecoration(color: colors.surfaceContainerHigh),
+      children: [
+        for (var c = 0; c < columns.length; c++)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 8),
+            child: c == 0
+                ? Text(
+                    label,
+                    style: textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w700, color: colors.onSurfaceVariant),
+                  )
+                : const SizedBox.shrink(),
+          ),
+      ],
     );
 
     return ClipRRect(
@@ -64,11 +116,22 @@ class StripedTable extends StatelessWidget {
                 ),
             ],
           ),
-          for (var r = 0; r < rows.length; r++)
+          for (var r = 0; r < rows.length; r++) ...[
+            if (sectionBefore[r] case final label?) section(label),
             TableRow(
               decoration: BoxDecoration(color: r.isOdd ? colors.surfaceContainerLow : colors.surface),
-              children: [for (var c = 0; c < columns.length; c++) cell(rows[r][c], columns[c], cellStyle?.call(r, c))],
+              children: [
+                for (var c = 0; c < columns.length; c++)
+                  cell(
+                    rows[r][c],
+                    columns[c],
+                    boldRows.contains(r)
+                        ? (cellStyle?.call(r, c) ?? const TextStyle()).copyWith(fontWeight: FontWeight.w800)
+                        : cellStyle?.call(r, c),
+                  ),
+              ],
             ),
+          ],
         ],
       ),
     );

@@ -4,7 +4,7 @@ import 'app_database.dart';
 /// Nạp dữ liệu công thức của 1 cửa hàng cho bộ tính (lib/core/calc).
 Future<CalcData> loadCalcData(String storeId) async {
   final ingredientRows = await appDb.getAll(
-    'SELECT id, name, kind, base_unit, purchase_unit, purchase_factor, batch_yield '
+    'SELECT id, name, kind, base_unit, purchase_unit, purchase_factor, batch_yield, is_pinned '
     'FROM ingredients WHERE store_id = ?',
     [storeId],
   );
@@ -51,6 +51,7 @@ Future<CalcData> loadCalcData(String storeId) async {
           purchaseUnit: r['purchase_unit'] as String?,
           purchaseFactor: (r['purchase_factor'] as num?)?.toDouble(),
           batchYield: (r['batch_yield'] as num?)?.toDouble(),
+          isPinned: (r['is_pinned'] as int? ?? 0) != 0,
         ),
     },
     productRecipes: productRecipes,
