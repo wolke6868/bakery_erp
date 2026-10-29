@@ -26,7 +26,10 @@ Future<void> main() async {
       '${two(now.hour)}${two(now.minute)}${two(now.second)}';
   final appVersion = _readPubspecVersion();
 
-  stdout.writeln('1/2 Đang build Flutter web (release, không dùng CDN của Google)...');
+  stdout.writeln('1/3 Đang biên dịch worker database PowerSync từ thư viện trên máy...');
+  await compilePowerSyncWorker();
+
+  stdout.writeln('2/3 Đang build Flutter web (release, không dùng CDN của Google)...');
   final build = await Process.start(
     'flutter',
     [
@@ -48,7 +51,7 @@ Future<void> main() async {
     exit(code);
   }
 
-  stdout.writeln('2/2 Đang sinh service worker...');
+  stdout.writeln('3/3 Đang sinh service worker...');
   final root = Directory(_buildDir);
   final assets = <String>[];
   var totalBytes = 0;
@@ -72,6 +75,26 @@ Future<void> main() async {
   final mb = (totalBytes / 1024 / 1024).toStringAsFixed(1);
   stdout.writeln('Xong! Phiên bản: $version — lưu sẵn ${assets.length} file ($mb MB).');
   stdout.writeln('Kết quả nằm trong thư mục $_buildDir');
+}
+
+/// Biên dịch web/powersync_db.worker.js từ ĐÚNG các thư viện app đang dùng (pubspec.lock),
+/// thay cho file tải sẵn từ GitHub (có thể lệch phiên bản sqlite_async → lỗi worker
+/// "No enum value with that name" → kẹt đồng bộ). Chỉ chép file .js vào web/.
+Future<void> compilePowerSyncWorker() async {
+  const tempDir = '.dart_tool/powersync_worker';
+  await Directory(tempDir).create(recursive: true);
+  final compile = await Process.start(
+    'dart',
+    ['compile', 'js', '-O4', '-o', '$tempDir/powersync_db.worker.js', 'tool/powersync_worker.dart'],
+    runInShell: true,
+    mode: ProcessStartMode.inheritStdio,
+  );
+  final code = await compile.exitCode;
+  if (code != 0) {
+    stderr.writeln('Biên dịch worker PowerSync thất bại (mã lỗi $code).');
+    exit(code);
+  }
+  await File('$tempDir/powersync_db.worker.js').copy('web/powersync_db.worker.js');
 }
 
 /// Đọc dòng "version: 1.0.0+1" trong pubspec.yaml.

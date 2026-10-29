@@ -20,6 +20,7 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
 - go_router (StatefulShellRoute.indexedStack), provider, intl (vi_VN, tiền VND).
 - Font: Inter đóng gói sẵn trong assets/fonts/inter (có tiếng Việt), là font mặc định của theme. KHÔNG dùng package google_fonts (để chạy offline).
 - Build web: `dart run tool/build_web.dart` (build release không dùng CDN + sinh service worker sw.js để mở lại app khi mất mạng). Chạy thử: `dart run tool/serve_web.dart` → http://localhost:8080.
+- Worker database PowerSync (web/powersync_db.worker.js) do tool/build_web.dart TỰ BIÊN DỊCH từ thư viện trên máy (tool/powersync_worker.dart) để luôn khớp phiên bản với app. KHÔNG tải worker bằng `dart run powersync:setup_web` nữa (file tải sẵn có thể lệch phiên bản sqlite_async → lỗi worker "No enum value with that name" → kẹt đồng bộ). Nâng cấp powersync / sqlite_async xong thì build lại.
 - Kiến trúc feature-first: lib/core/..., lib/features/<tên>/{data, models, screens, widgets}.
 - Khóa chính dạng UUID tạo phía app (cần cho offline).
 - Mọi bảng nghiệp vụ có store_id. RLS: chỉ thành viên ĐÃ DUYỆT của cửa hàng mới đọc/ghi được.

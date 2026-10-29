@@ -6,15 +6,18 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/app_config.dart';
 import 'app_schema.dart';
+import 'upload_errors.dart';
 
 /// Nối PowerSync với Supabase: lấy token đăng nhập, gửi thay đổi trên máy lên server.
 ///
-/// Phân loại lỗi khi gửi (CLAUDE.md 3.2):
-/// - Lỗi mạng / server tạm lỗi (5xx, hết hạn token...): ném lại lỗi → PowerSync
-///   giữ thay đổi trong hàng đợi và tự thử lại sau. Không mất dữ liệu.
-/// - Server từ chối dữ liệu (RLS 42501, khóa ngoại 23503, CHECK 23514, trùng 23505,
-///   trigger báo lỗi...): ghi vào bảng sync_rejections để báo người dùng, rồi cho
-///   hàng đợi đi tiếp để không bị kẹt.
+/// Phân loại lỗi khi gửi (CLAUDE.md 3.2, chi tiết: upload_errors.dart):
+/// - Lỗi tạm thời (mạng, server 5xx, token hết hạn 401, quá tải 408/429): ném lại lỗi
+///   → PowerSync giữ thay đổi trong hàng đợi và tự thử lại sau. Không mất dữ liệu.
+/// - Server từ chối dữ liệu (mọi 4xx khác, mã PGRST…, RLS 42501, khóa ngoại 23503,
+///   CHECK 23514, trùng 23505, trigger BK…, lỗi không có mã): ghi vào bảng
+///   sync_rejections để báo người dùng, rồi cho hàng đợi đi tiếp.
+/// - Lỗi lạ: thử lại, nhưng cùng 1 thay đổi gặp cùng 1 lỗi 5 lần liên tiếp thì ghi vào
+///   sync_rejections và đi tiếp. KHÔNG BAO GIỜ để 1 thay đổi làm kẹt cả hàng đợi.
 class SupabaseConnector extends PowerSyncBackendConnector {
   Future<void>? _refreshFuture;
 
@@ -57,15 +60,38 @@ class SupabaseConnector extends PowerSyncBackendConnector {
         await _send(op);
       } on _RejectedByServer catch (e) {
         await _recordRejection(database, op, e.code, e.message);
-      } on PostgrestException catch (e) {
-        if (!_isRejection(e)) rethrow; // tạm lỗi → thử lại cả giao dịch sau
-        await _recordRejection(database, op, e.code ?? '', _describe(e));
+      } catch (e) {
+        switch (classifyUploadError(e)) {
+          case UploadErrorKind.rejected:
+            // Server từ chối dữ liệu → ghi lại cho người dùng xem, đi tiếp.
+            await _recordRejection(database, op, uploadErrorCode(e), uploadErrorMessage(e));
+          case UploadErrorKind.retry:
+            // Lỗi tạm thời (mạng, 5xx, token) → giữ nguyên, PowerSync thử lại cả giao dịch sau.
+            _guard.reset();
+            rethrow;
+          case UploadErrorKind.unknown:
+            // Lỗi lạ: thử lại, nhưng cùng 1 thay đổi gặp cùng 1 lỗi quá N lần liên tiếp
+            // thì coi là bị từ chối để không kẹt cả hàng đợi.
+            final giveUp = _guard.recordFailure('${op.clientId}', e.toString());
+            debugPrint('Gửi ${op.op.name} ${op.table}/${op.id} lỗi lạ '
+                '(lần ${_guard.count}/${_guard.maxSameFailures}): $e');
+            if (!giveUp) rethrow;
+            await _recordRejection(
+              database,
+              op,
+              uploadErrorCode(e),
+              'Thử ${_guard.maxSameFailures} lần vẫn lỗi: ${uploadErrorMessage(e)}',
+            );
+        }
       }
-      // Lỗi khác (mất mạng...) không bắt ở đây → PowerSync tự thử lại sau.
     }
 
+    _guard.reset();
     await transaction.complete();
   }
+
+  /// Đếm lỗi lạ lặp lại của cùng 1 thay đổi (xem RepeatedFailureGuard).
+  final _guard = RepeatedFailureGuard();
 
   Future<void> _send(CrudEntry op) async {
     final table = _supabase.from(op.table);
@@ -96,37 +122,6 @@ class SupabaseConnector extends PowerSyncBackendConnector {
       if (value is num) data[column] = value != 0;
     }
     return data;
-  }
-
-  /// true = server từ chối dữ liệu (thử lại cũng vô ích).
-  /// false = lỗi tạm thời (mạng, server bận, token hết hạn) → thử lại sau.
-  bool _isRejection(PostgrestException e) {
-    final code = e.code ?? '';
-
-    // Máy chủ trả trang lỗi không phải JSON: code là mã HTTP (ví dụ "502").
-    final http = int.tryParse(code);
-    if (code.length == 3 && http != null) {
-      return http >= 400 && http < 500 && http != 401 && http != 408 && http != 429;
-    }
-
-    // Lỗi của PostgREST: PGRST0xx = mất kết nối database, PGRST3xx = token → thử lại.
-    if (code.startsWith('PGRST')) {
-      return !(code.startsWith('PGRST0') || code.startsWith('PGRST3'));
-    }
-
-    // Mã lỗi Postgres (5 ký tự). Các nhóm tạm thời → thử lại:
-    // 08 kết nối, 40 xung đột giao dịch, 53 thiếu tài nguyên, 57 timeout/bảo trì,
-    // 58 lỗi hệ thống, XX lỗi nội bộ.
-    const retryClasses = {'08', '40', '53', '57', '58', 'XX'};
-    if (code.length >= 2 && retryClasses.contains(code.substring(0, 2))) return false;
-
-    // Còn lại (22 dữ liệu sai, 23 vi phạm ràng buộc, 42501 RLS, P0001 trigger...) → từ chối.
-    return code.isNotEmpty;
-  }
-
-  String _describe(PostgrestException e) {
-    final parts = [e.message, if (e.details != null && '${e.details}'.isNotEmpty) '${e.details}'];
-    return parts.join(' – ');
   }
 
   Future<void> _recordRejection(
