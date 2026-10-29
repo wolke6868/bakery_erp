@@ -141,4 +141,22 @@ void main() {
     expect(groups.map((g) => g.map((o) => o.$2).join()).toList(), ['AC', 'BE', 'D']);
     expect(groupKeepingOrder(const <(String, String)>[], (o) => o.$1), isEmpty);
   });
+
+  group('chọn sẵn đợt khi mở form đơn từ 1 đợt', () {
+    test('đơn chưa gán → lấy đợt chọn sẵn (đợt chưa Hoàn thành)', () {
+      expect(resolvePresetBatch(preset: 'b1', presetStatus: BatchStatus.collecting), 'b1');
+      expect(resolvePresetBatch(preset: 'b1', presetStatus: BatchStatus.cooking), 'b1');
+      expect(resolvePresetBatch(preset: 'b1', presetStatus: BatchStatus.delivering), 'b1');
+    });
+
+    test('đơn đã thuộc đợt khác → giữ nguyên, không tự đổi', () {
+      expect(resolvePresetBatch(current: 'b0', preset: 'b1', presetStatus: BatchStatus.collecting), 'b0');
+    });
+
+    test('đợt Hoàn thành / không còn / không có tham số → không chọn sẵn', () {
+      expect(resolvePresetBatch(preset: 'b1', presetStatus: BatchStatus.completed), isNull);
+      expect(resolvePresetBatch(preset: 'b1'), isNull);
+      expect(resolvePresetBatch(), isNull);
+    });
+  });
 }

@@ -16,6 +16,7 @@ import '../../batches/widgets/batch_chips.dart';
 import '../../products/models/product.dart';
 import '../../stores/data/store_session.dart';
 import '../data/order_repository.dart';
+import '../data/order_routes.dart';
 import '../models/order.dart';
 import '../models/order_draft.dart';
 import '../widgets/customer_picker.dart';
@@ -26,11 +27,16 @@ import 'order_line_editor.dart';
 /// Tạo đơn mới ([orderId] = null) hoặc sửa đơn có sẵn.
 /// Đơn Đã giao / Hủy chỉ xem (không mở được màn sửa).
 class OrderFormScreen extends StatefulWidget {
-  const OrderFormScreen({super.key, required this.session, required this.auth, this.orderId});
+  const OrderFormScreen({super.key, required this.session, required this.auth, this.orderId, this.presetBatchId});
 
   final StoreSession session;
   final AuthRepository auth;
   final String? orderId;
+
+  /// Đợt chọn sẵn (tham số chung `?batch=<id>`, ví dụ mở từ chi tiết đợt / Gom đơn).
+  /// Chỉ áp dụng cho đơn CHƯA gán đợt ([resolvePresetBatch]). Có tham số này thì lưu xong
+  /// quay về đúng màn đã mở (trả về id đơn) thay vì mở chi tiết đơn.
+  final String? presetBatchId;
 
   @override
   State<OrderFormScreen> createState() => _OrderFormScreenState();
@@ -70,6 +76,13 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
         if (await batchRepo.loadBatch(currentId) case final b?) batches.add(b);
       }
       _batches = batches;
+      if (draft != null && widget.presetBatchId != null) {
+        draft.batchId = resolvePresetBatch(
+          current: draft.batchId,
+          preset: widget.presetBatchId,
+          presetStatus: _batchOf(widget.presetBatchId)?.status,
+        );
+      }
     }
     if (draft != null) {
       _address.text = draft.address;
@@ -121,7 +134,10 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       hasDraftLines: draft.lines.isNotEmpty,
     );
     final orderId = choice?.orderId;
-    if (orderId != null && mounted) context.pushReplacement('/orders/$orderId/edit');
+    if (orderId != null && mounted) {
+      // Mở từ đợt: đơn cũ CHƯA gán đợt sẽ được chọn sẵn đợt này; đơn đã thuộc đợt khác giữ nguyên.
+      context.pushReplacement(orderFormLocation(orderId: orderId, batchId: widget.presetBatchId));
+    }
   }
 
   Batch? _batchOf(String? id) {
@@ -257,7 +273,10 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       final id = await _repo.save(draft, storeId: storeId, userId: userId, userName: widget.auth.displayName);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_isEdit ? 'Đã lưu đơn' : 'Đã tạo đơn')));
-      if (_isEdit) {
+      if (widget.presetBatchId != null) {
+        // Mở từ đợt (chi tiết đợt / Gom đơn) → quay về đúng màn đó.
+        context.pop(id);
+      } else if (_isEdit) {
         context.pop();
       } else {
         context.pushReplacement('/orders/$id');

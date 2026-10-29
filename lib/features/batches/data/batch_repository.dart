@@ -70,6 +70,14 @@ class BatchRepository {
     return rows.map(Batch.fromRow).toList();
   }
 
+  /// Màn Gom đơn: đợt + đơn chưa gán gom được. Tự cập nhật (ví dụ vừa tạo đơn mới).
+  Stream<({Batch? batch, List<Order> orders})> watchAssignable(String batchId) =>
+      _database.onChange(watchedTables).asyncMap((_) async {
+        final batch = await loadBatch(batchId);
+        final orders = batch == null ? const <Order>[] : await loadUnassignedOrders(batch.storeId);
+        return (batch: batch, orders: orders);
+      });
+
   /// Đơn chưa gán đợt và gom được (Mới / Chờ giao).
   Future<List<Order>> loadUnassignedOrders(String storeId) async {
     final orders = await _orders.loadAll(storeId);

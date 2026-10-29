@@ -161,6 +161,52 @@ void main() {
     expect(await orders.loadPendingForCustomer('s1', 'c-khac'), isEmpty);
   });
 
+  group('tạo / sửa đơn từ 1 đợt (chọn sẵn đợt)', () {
+    // Giống form đơn: draft.batchId = resolvePresetBatch(...) rồi lưu.
+    Future<void> applyPresetAndSave(OrderDraft draft, String presetId) async {
+      final preset = await batches.loadBatch(presetId);
+      draft.batchId = resolvePresetBatch(current: draft.batchId, preset: presetId, presetStatus: preset?.status);
+      await orders.save(draft, storeId: 's1', userId: 'u1', userName: 'Thảo');
+    }
+
+    OrderDraft blankDraft() => OrderDraft(
+      customer: const DraftCustomer(id: 'c1', name: 'Chị Lan'),
+      lines: [LineDraft(productId: 'p1', productName: 'Bánh tét', listPrice: 150000, unitPrice: 150000)],
+    );
+
+    test('đơn mới trong đợt Lên đơn → đơn chính; đợt Nấu bánh → Đơn đặt thêm', () async {
+      final collecting = await batches.insert(storeId: 's1', name: 'Đợt A');
+      final cooking = await batches.insert(storeId: 's1', name: 'Đợt B');
+      await batches.setStatus(cooking, BatchStatus.cooking);
+
+      await applyPresetAndSave(blankDraft(), collecting);
+      await applyPresetAndSave(blankDraft(), cooking);
+      final a = (await batches.loadOne(collecting))!.orders.single;
+      final b = (await batches.loadOne(cooking))!.orders.single;
+      expect(a.isLateAddition, isFalse);
+      expect(b.isLateAddition, isTrue);
+    });
+
+    test('Thêm vào đơn cũ CHƯA gán đợt → tự vào đợt đang mở, tính cờ theo đợt', () async {
+      final cooking = await batches.insert(storeId: 's1', name: 'Đợt nấu');
+      await batches.setStatus(cooking, BatchStatus.cooking);
+      final old = await newOrder();
+      await applyPresetAndSave((await orders.loadDraft(old))!, cooking);
+      expect((await order(old)).batchId, cooking);
+      expect((await order(old)).isLateAddition, isTrue);
+    });
+
+    test('Thêm vào đơn cũ đã thuộc đợt khác → giữ nguyên đợt và cờ', () async {
+      final other = await batches.insert(storeId: 's1', name: 'Đợt cũ');
+      final opened = await batches.insert(storeId: 's1', name: 'Đợt đang mở');
+      await batches.setStatus(opened, BatchStatus.cooking);
+      final old = await newOrder(batchId: other);
+      await applyPresetAndSave((await orders.loadDraft(old))!, opened);
+      expect((await order(old)).batchId, other);
+      expect((await order(old)).isLateAddition, isFalse);
+    });
+  });
+
   test('đổi tay: đơn chính ↔ đơn đặt thêm', () async {
     final b = await batches.insert(storeId: 's1', name: 'Đợt Tết');
     final o = await newOrder(batchId: b);

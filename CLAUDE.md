@@ -140,6 +140,11 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
   - Chi tiết đợt: khách có ≥ 2 đơn hợp lệ trong đợt → 1 dòng nhóm "Tên khách – X đơn · Y bánh · Z đ", bấm để mở / thu; đơn đặt thêm trong nhóm giữ nhãn cam.
   - Màn Gom đơn: đơn cùng khách đứng cạnh nhau, nhãn "Khách có X đơn".
   - Logic: adviseForExistingOrders, canAddToExistingOrder, isPendingOrderStatus, groupKeepingOrder (lib/core/calc/batch_calc.dart).
+- QUYẾT ĐỊNH ĐÃ CHỐT – TẠO ĐƠN NGAY TRONG ĐỢT (bước 3.3c):
+  - Chi tiết đợt (chưa Hoàn thành): nút "Tạo đơn trong đợt" cạnh "Gom đơn". Màn Gom đơn (route /batches/<id>/assign): nút "Tạo đơn mới" ở trên cùng, kể cả khi danh sách trống.
+  - Đường dẫn CHUNG: orderFormLocation() (lib/features/orders/data/order_routes.dart) → /orders/new?batch=<id> hoặc /orders/<id>/edit?batch=<id>. Form mở bằng ?batch= chọn sẵn đợt (vẫn đổi được), lưu xong pop(id) về đúng màn đã mở.
+  - Chọn sẵn đợt chỉ cho đơn CHƯA gán đợt và đợt chưa Hoàn thành (resolvePresetBatch); đơn cũ đã thuộc đợt khác giữ nguyên. Cờ Đơn đặt thêm tính lại khi lưu theo trạng thái đợt; form hiện sẵn "Sẽ là Đơn đặt thêm" nếu đợt đang Nấu bánh / Đang giao.
+  - Hộp gợi ý đơn cũ khi tạo từ đợt: "Thêm vào đơn cũ" mở màn sửa đơn cũ kèm ?batch= của đợt đang mở.
   - Bộ tính: lib/core/calc/batch_calc.dart (BatchStatus, lateAdditionFor, isValidOrderStatus, summarizeBatch). Test: test/core/calc/batch_calc_test.dart, test/features/batches/batch_repository_test.dart.
 
 ### 4.6 Đi chợ & lời lỗ
@@ -164,7 +169,7 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
    ← ĐANG LÀM bước 2.5: test tổng Giai đoạn 2 trên điện thoại.
 3. Đơn hàng + Đợt bánh + thanh toán (đổi lộ trình: Đợt là trung tâm) ← ĐANG LÀM
    - 3.2 Tạo / sửa đơn ✅ XONG (đã test, đã chạy 0006).
-   - 3.3 Đợt bánh cơ bản ✅ XONG. 3.3b Khách có nhiều đơn ← xong phần code, chờ test.
+   - 3.3 Đợt bánh cơ bản ✅ XONG. 3.3b Khách có nhiều đơn ✅ XONG. 3.3c Tạo đơn ngay trong Đợt ← xong phần code, chờ test.
    - 3.4 Danh sách đơn (mặc định nhóm theo Đợt + nhóm "Chưa gán đợt").
    - 3.5 Thanh toán.
    - 3.6 Trạng thái đơn (Treo / Hủy) + test tổng Giai đoạn 3.

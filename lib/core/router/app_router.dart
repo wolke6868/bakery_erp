@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/screens/login_screen.dart';
 import '../../features/auth/screens/register_screen.dart';
+import '../../features/batches/screens/assign_orders_screen.dart';
 import '../../features/batches/screens/batch_detail_screen.dart';
 import '../../features/batches/screens/batch_form_screen.dart';
 import '../../features/batches/screens/batches_tab.dart';
@@ -61,15 +62,20 @@ GoRouter createRouter(AuthRepository auth, StoreSession session) {
       return null;
     },
     routes: [
-      GoRoute(path: '/login', builder: (context, state) => LoginScreen(auth: auth)),
-      GoRoute(path: '/register', builder: (context, state) => RegisterScreen(auth: auth)),
+      GoRoute(
+        path: '/login',
+        builder: (context, state) => LoginScreen(auth: auth),
+      ),
+      GoRoute(
+        path: '/register',
+        builder: (context, state) => RegisterScreen(auth: auth),
+      ),
       GoRoute(
         path: '/',
         builder: (context, state) => StoreGate(auth: auth, session: session),
       ),
       StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) =>
-            AppShell(session: session, navigationShell: navigationShell),
+        builder: (context, state, navigationShell) => AppShell(session: session, navigationShell: navigationShell),
         branches: [
           StatefulShellBranch(
             routes: [
@@ -80,13 +86,16 @@ GoRouter createRouter(AuthRepository auth, StoreSession session) {
                   GoRoute(
                     path: 'new',
                     parentNavigatorKey: _rootNavigatorKey,
-                    builder: (context, state) => OrderFormScreen(session: session, auth: auth),
+                    builder: (context, state) => OrderFormScreen(
+                      session: session,
+                      auth: auth,
+                      presetBatchId: state.uri.queryParameters['batch'],
+                    ),
                   ),
                   GoRoute(
                     path: ':id',
                     parentNavigatorKey: _rootNavigatorKey,
-                    builder: (context, state) =>
-                        OrderDetailScreen(orderId: state.pathParameters['id']!),
+                    builder: (context, state) => OrderDetailScreen(orderId: state.pathParameters['id']!),
                     routes: [
                       GoRoute(
                         path: 'edit',
@@ -95,6 +104,7 @@ GoRouter createRouter(AuthRepository auth, StoreSession session) {
                           session: session,
                           auth: auth,
                           orderId: state.pathParameters['id'],
+                          presetBatchId: state.uri.queryParameters['batch'],
                         ),
                       ),
                     ],
@@ -120,12 +130,15 @@ GoRouter createRouter(AuthRepository auth, StoreSession session) {
                     builder: (context, state) => BatchDetailScreen(batchId: state.pathParameters['id']!),
                     routes: [
                       GoRoute(
+                        path: 'assign',
+                        parentNavigatorKey: _rootNavigatorKey,
+                        builder: (context, state) => AssignOrdersScreen(batchId: state.pathParameters['id']!),
+                      ),
+                      GoRoute(
                         path: 'edit',
                         parentNavigatorKey: _rootNavigatorKey,
-                        builder: (context, state) => BatchFormScreen(
-                          session: session,
-                          batchId: state.pathParameters['id'],
-                        ),
+                        builder: (context, state) =>
+                            BatchFormScreen(session: session, batchId: state.pathParameters['id']),
                       ),
                     ],
                   ),
@@ -148,16 +161,13 @@ GoRouter createRouter(AuthRepository auth, StoreSession session) {
                   GoRoute(
                     path: ':id',
                     parentNavigatorKey: _rootNavigatorKey,
-                    builder: (context, state) =>
-                        CustomerDetailScreen(customerId: state.pathParameters['id']!),
+                    builder: (context, state) => CustomerDetailScreen(customerId: state.pathParameters['id']!),
                     routes: [
                       GoRoute(
                         path: 'edit',
                         parentNavigatorKey: _rootNavigatorKey,
-                        builder: (context, state) => CustomerFormScreen(
-                          session: session,
-                          customerId: state.pathParameters['id'],
-                        ),
+                        builder: (context, state) =>
+                            CustomerFormScreen(session: session, customerId: state.pathParameters['id']),
                       ),
                     ],
                   ),
@@ -184,16 +194,13 @@ GoRouter createRouter(AuthRepository auth, StoreSession session) {
                       GoRoute(
                         path: ':id',
                         parentNavigatorKey: _rootNavigatorKey,
-                        builder: (context, state) =>
-                            ToppingDetailScreen(toppingId: state.pathParameters['id']!),
+                        builder: (context, state) => ToppingDetailScreen(toppingId: state.pathParameters['id']!),
                         routes: [
                           GoRoute(
                             path: 'edit',
                             parentNavigatorKey: _rootNavigatorKey,
-                            builder: (context, state) => ToppingFormScreen(
-                              session: session,
-                              toppingId: state.pathParameters['id'],
-                            ),
+                            builder: (context, state) =>
+                                ToppingFormScreen(session: session, toppingId: state.pathParameters['id']),
                           ),
                         ],
                       ),
@@ -212,18 +219,14 @@ GoRouter createRouter(AuthRepository auth, StoreSession session) {
                       GoRoute(
                         path: ':id',
                         parentNavigatorKey: _rootNavigatorKey,
-                        builder: (context, state) => ProductDetailScreen(
-                          session: session,
-                          productId: state.pathParameters['id']!,
-                        ),
+                        builder: (context, state) =>
+                            ProductDetailScreen(session: session, productId: state.pathParameters['id']!),
                         routes: [
                           GoRoute(
                             path: 'edit',
                             parentNavigatorKey: _rootNavigatorKey,
-                            builder: (context, state) => ProductFormScreen(
-                              session: session,
-                              productId: state.pathParameters['id'],
-                            ),
+                            builder: (context, state) =>
+                                ProductFormScreen(session: session, productId: state.pathParameters['id']),
                           ),
                         ],
                       ),
@@ -238,24 +241,19 @@ GoRouter createRouter(AuthRepository auth, StoreSession session) {
                         path: 'new',
                         parentNavigatorKey: _rootNavigatorKey,
                         // extra = tên điền sẵn (từ bảng chọn nguyên liệu của công thức).
-                        builder: (context, state) => IngredientFormScreen(
-                          session: session,
-                          initialName: state.extra as String?,
-                        ),
+                        builder: (context, state) =>
+                            IngredientFormScreen(session: session, initialName: state.extra as String?),
                       ),
                       GoRoute(
                         path: ':id',
                         parentNavigatorKey: _rootNavigatorKey,
-                        builder: (context, state) =>
-                            IngredientDetailScreen(ingredientId: state.pathParameters['id']!),
+                        builder: (context, state) => IngredientDetailScreen(ingredientId: state.pathParameters['id']!),
                         routes: [
                           GoRoute(
                             path: 'edit',
                             parentNavigatorKey: _rootNavigatorKey,
-                            builder: (context, state) => IngredientFormScreen(
-                              session: session,
-                              ingredientId: state.pathParameters['id'],
-                            ),
+                            builder: (context, state) =>
+                                IngredientFormScreen(session: session, ingredientId: state.pathParameters['id']),
                           ),
                         ],
                       ),
@@ -273,7 +271,10 @@ GoRouter createRouter(AuthRepository auth, StoreSession session) {
         builder: (context, state) => CreateStoreScreen(session: session),
       ),
       GoRoute(path: '/stores/join', builder: (context, state) => const JoinStoreScreen()),
-      GoRoute(path: '/members', builder: (context, state) => MembersScreen(session: session)),
+      GoRoute(
+        path: '/members',
+        builder: (context, state) => MembersScreen(session: session),
+      ),
     ],
   );
 }

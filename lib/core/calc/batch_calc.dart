@@ -249,3 +249,14 @@ List<List<T>> groupKeepingOrder<T>(Iterable<T> items, String Function(T item) ke
   }
   return groups.values.toList();
 }
+
+/// Đợt chọn sẵn cho form đơn mở từ 1 đợt (tham số chung `/orders/new?batch=<id>`,
+/// `/orders/<id>/edit?batch=<id>` – bước 3.3c):
+/// - đơn CHƯA gán đợt → lấy đợt chọn sẵn (nếu đợt đó còn nhận đơn, tức chưa Hoàn thành);
+/// - đơn đã thuộc 1 đợt → GIỮ NGUYÊN đợt của nó, không tự đổi.
+/// Cờ "Đơn đặt thêm" tính lại khi lưu theo trạng thái đợt mới ([lateAdditionFor]).
+String? resolvePresetBatch({String? current, String? preset, BatchStatus? presetStatus}) {
+  if (current != null) return current;
+  if (preset == null || presetStatus == null || !presetStatus.acceptsOrders) return null;
+  return preset;
+}

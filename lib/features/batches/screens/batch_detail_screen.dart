@@ -7,6 +7,7 @@ import '../../../core/data/calc_data_repository.dart';
 import '../../../core/utils/vn_number.dart';
 import '../../../core/widgets/catalog/catalog_widgets.dart';
 import '../../../core/widgets/requirements_view.dart';
+import '../../orders/data/order_routes.dart';
 import '../../orders/models/order.dart';
 import '../../../core/widgets/striped_table.dart';
 import '../../orders/widgets/order_labels.dart';
@@ -63,9 +64,17 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
   }
 
   Future<void> _gather(Batch batch) async {
-    final count = await showAssignOrders(context, batch);
+    final count = await showAssignOrders(context, batch.id);
     if (count != null && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã gom $count đơn vào đợt')));
+    }
+  }
+
+  /// Form tạo đơn chọn sẵn đợt này; lưu xong quay về đây.
+  Future<void> _createOrder(Batch batch) async {
+    final id = await context.push<String>(orderFormLocation(batchId: batch.id));
+    if (id != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã tạo đơn mới trong đợt')));
     }
   }
 
@@ -250,23 +259,31 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
         // ---- Đơn trong đợt ----
         Padding(
           padding: const EdgeInsets.only(top: 16, bottom: 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Đơn trong đợt (${s.validOrders})',
-                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-                ),
-              ),
-              if (batch.status.acceptsOrders)
+          child: Text(
+            'Đơn trong đợt (${s.validOrders})',
+            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+          ),
+        ),
+        if (batch.status.acceptsOrders)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
                 FilledButton.tonalIcon(
                   onPressed: () => _gather(batch),
                   icon: const Icon(Icons.playlist_add),
                   label: const Text('Gom đơn'),
                 ),
-            ],
+                OutlinedButton.icon(
+                  onPressed: () => _createOrder(batch),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Tạo đơn trong đợt'),
+                ),
+              ],
+            ),
           ),
-        ),
         if (!batch.status.acceptsOrders)
           Text('Đợt đã Hoàn thành, không gom thêm đơn.', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
         if (data.orders.isEmpty)
