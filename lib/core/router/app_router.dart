@@ -11,6 +11,8 @@ import '../../features/customers/screens/customers_tab.dart';
 import '../../features/ingredients/screens/ingredient_detail_screen.dart';
 import '../../features/ingredients/screens/ingredient_form_screen.dart';
 import '../../features/ingredients/screens/ingredients_screen.dart';
+import '../../features/orders/screens/order_detail_screen.dart';
+import '../../features/orders/screens/order_form_screen.dart';
 import '../../features/orders/screens/orders_tab.dart';
 import '../../features/products/screens/product_detail_screen.dart';
 import '../../features/products/screens/product_form_screen.dart';
@@ -68,7 +70,36 @@ GoRouter createRouter(AuthRepository auth, StoreSession session) {
             AppShell(session: session, navigationShell: navigationShell),
         branches: [
           StatefulShellBranch(
-            routes: [GoRoute(path: '/orders', builder: (context, state) => const OrdersTab())],
+            routes: [
+              GoRoute(
+                path: '/orders',
+                builder: (context, state) => OrdersTab(session: session),
+                routes: [
+                  GoRoute(
+                    path: 'new',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => OrderFormScreen(session: session, auth: auth),
+                  ),
+                  GoRoute(
+                    path: ':id',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) =>
+                        OrderDetailScreen(orderId: state.pathParameters['id']!),
+                    routes: [
+                      GoRoute(
+                        path: 'edit',
+                        parentNavigatorKey: _rootNavigatorKey,
+                        builder: (context, state) => OrderFormScreen(
+                          session: session,
+                          auth: auth,
+                          orderId: state.pathParameters['id'],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
           ),
           StatefulShellBranch(
             routes: [GoRoute(path: '/batches', builder: (context, state) => const BatchesTab())],

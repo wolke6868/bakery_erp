@@ -26,6 +26,7 @@ Future<PickerResult<T>?> showPickerSheet<T>(
   Widget? Function(T item)? trailingOf,
   String Function(T item)? groupOf,
   List<String> groupOrder = const [],
+  String? Function(T item)? phoneOf,
   String searchHint = 'Tìm…',
   String emptyText = 'Không có mục nào.',
   String? createLabel,
@@ -55,6 +56,7 @@ Future<PickerResult<T>?> showPickerSheet<T>(
       trailingOf: trailingOf,
       groupOf: groupOf,
       searchHint: searchHint,
+      phoneOf: phoneOf,
       emptyText: emptyText,
       createLabel: createLabel,
     ),
@@ -70,6 +72,7 @@ class _PickerSheet<T> extends StatefulWidget {
     required this.trailingOf,
     required this.groupOf,
     required this.searchHint,
+    required this.phoneOf,
     required this.emptyText,
     required this.createLabel,
   });
@@ -81,6 +84,9 @@ class _PickerSheet<T> extends StatefulWidget {
   final Widget? Function(T item)? trailingOf;
   final String Function(T item)? groupOf;
   final String searchHint;
+
+  /// Số điện thoại để tìm theo số (không bắt buộc).
+  final String? Function(T item)? phoneOf;
   final String emptyText;
   final String? createLabel;
 
@@ -100,7 +106,13 @@ class _PickerSheetState<T> extends State<_PickerSheet<T>> {
   /// Danh sách đã lọc, chèn tiêu đề nhóm (String) trước mỗi nhóm.
   List<Object?> _entries() {
     final visible = widget.items
-        .where((item) => matchesSearch(_search.text, texts: [widget.nameOf(item)]))
+        .where(
+          (item) => matchesSearch(
+            _search.text,
+            texts: [widget.nameOf(item)],
+            phones: [widget.phoneOf?.call(item)],
+          ),
+        )
         .toList();
     final groupOf = widget.groupOf;
     if (groupOf == null) return visible;

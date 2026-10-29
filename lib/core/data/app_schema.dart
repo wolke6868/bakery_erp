@@ -102,7 +102,8 @@ const appSchema = Schema([
     Column.text('delivery_method'),
     Column.text('delivery_address'),
     Column.text('shipper_name'),
-    Column.text('due_date'),
+    Column.text('due_date'), // yyyy-MM-dd
+    Column.text('due_time'), // HH:mm giờ Việt Nam (migration 0006)
     Column.text('note'),
     Column.integer('is_late_addition'),
     Column.text('created_by'),

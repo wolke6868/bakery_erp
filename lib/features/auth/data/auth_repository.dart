@@ -46,6 +46,9 @@ class AuthRepository extends ChangeNotifier {
 
   String get email => _auth.currentUser?.email ?? '';
 
+  /// id người đang đăng nhập (lưu vào orders.created_by).
+  String? get userId => _auth.currentUser?.id;
+
   void _onAuthChanged() {
     if (isLoggedIn != _wasLoggedIn) {
       _wasLoggedIn = isLoggedIn;

@@ -9,8 +9,7 @@ class SyncStatusBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SyncStateBuilder(
-      builder: (context, status, pending) {
-        final view = describeSync(status, pending);
+      builder: (context, status, pending, view) {
         return Container(
           width: double.infinity,
           color: view.color.withValues(alpha: 0.12),

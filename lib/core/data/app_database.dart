@@ -4,6 +4,7 @@ import 'package:powersync/powersync.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app_schema.dart';
+import 'sync_health.dart';
 import 'supabase_connector.dart';
 
 /// Database trên máy (PowerSync) dùng chung cho cả app.
@@ -17,6 +18,9 @@ Future<void> openAppDatabase() async {
   // Trên web, path chỉ là tên database lưu trong trình duyệt.
   appDb = PowerSyncDatabase(schema: appSchema, path: 'bakery_erp.db');
   await appDb.initialize();
+  // Ghi nhớ lúc mất kết nối máy chủ đồng bộ (để báo khi máy có mạng mà vẫn không kết nối được).
+  SyncHealth.instance.observe(connected: appDb.currentStatus.connected);
+  appDb.statusStream.listen((s) => SyncHealth.instance.observe(connected: s.connected));
   _controller = _SyncController(Supabase.instance.client.auth);
 }
 

@@ -10,8 +10,7 @@ class SyncStatusIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SyncStateBuilder(
-      builder: (context, status, pending) {
-        final view = describeSync(status, pending);
+      builder: (context, status, pending, view) {
         return IconButton(
           tooltip: view.text,
           onPressed: () => _showDetails(context),
@@ -31,7 +30,7 @@ class SyncStatusIcon extends StatelessWidget {
       showDragHandle: true,
       builder: (context) => SafeArea(
         child: SyncStateBuilder(
-          builder: (context, status, pending) => _SyncDetails(status: status, pending: pending),
+          builder: (context, status, pending, view) => _SyncDetails(status: status, pending: pending, view: view),
         ),
       ),
     );
@@ -39,14 +38,14 @@ class SyncStatusIcon extends StatelessWidget {
 }
 
 class _SyncDetails extends StatelessWidget {
-  const _SyncDetails({required this.status, required this.pending});
+  const _SyncDetails({required this.status, required this.pending, required this.view});
 
   final SyncStatus status;
   final int pending;
+  final SyncView view;
 
   @override
   Widget build(BuildContext context) {
-    final view = describeSync(status, pending);
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
@@ -72,10 +71,13 @@ class _SyncDetails extends StatelessWidget {
           Text('Đồng bộ lần cuối: ${_formatTime(status.lastSyncedAt)}'),
           const SizedBox(height: 16),
           Text(
-            status.connected
-                ? 'Dữ liệu đang được đồng bộ với server.'
-                : 'Bạn vẫn dùng app bình thường. Thay đổi được lưu trên máy và '
-                    'tự gửi lên khi có mạng.',
+            view.isServerProblem
+                ? 'Máy vẫn có mạng nhưng không tới được máy chủ đồng bộ. Bạn vẫn dùng app bình '
+                    'thường; thay đổi được lưu trên máy và tự gửi khi máy chủ hoạt động lại.'
+                : status.connected
+                    ? 'Dữ liệu đang được đồng bộ với server.'
+                    : 'Bạn vẫn dùng app bình thường. Thay đổi được lưu trên máy và '
+                        'tự gửi lên khi có mạng.',
             style: theme.textTheme.bodySmall,
           ),
         ],

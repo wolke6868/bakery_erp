@@ -43,6 +43,7 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
 ### 3.2 Đồng bộ & lỗi (BẮT BUỘC)
 - Thay đổi bị server từ chối khi đồng bộ KHÔNG được bỏ qua im lặng: phải ghi vào bảng chỉ lưu trên máy (local-only) và hiện cảnh báo cho người dùng biết thay đổi nào bị từ chối và vì sao. (Làm ở bước kết nối app.)
 - Giao diện phải chặn trước các thao tác server chắc chắn từ chối (ví dụ xóa danh mục đang được dùng → gợi ý "Ngừng dùng").
+- Máy CÒN mạng nhưng không nối được máy chủ đồng bộ quá 10 phút (lib/core/data/sync_health.dart) → thanh trạng thái hiện "Không kết nối được máy chủ đồng bộ từ {thời điểm} – dữ liệu mới từ máy khác sẽ không hiện. Hãy báo người quản lý." Phân biệt với mất mạng thật (navigator.onLine). App vẫn dùng bình thường (ghi cục bộ, gửi sau).
 
 ### 3.3 Quy ước giao diện
 - Theme dùng chung ở lib/core/theme/app_theme.dart (nâu ấm, font Inter, nút cao 52).
@@ -63,6 +64,8 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
 - THEO DÕI DỮ LIỆU (appDb.watch): truy vấn có JOIN hoặc truy vấn con PHẢI khai báo triggerOnTables (liệt kê đủ mọi bảng được đọc), ví dụ `triggerOnTables: const ['toppings', 'topping_ingredients']`. Lý do: nếu không khai báo, PowerSync tự đoán bảng bằng EXPLAIN – có thể sót trên web → danh sách không tự cập nhật. Truy vấn 1 bảng thì không cần.
 - Ghi dữ liệu: chỉ qua appDb (PowerSync) → chạy offline, tự đồng bộ; id tạo bằng newId(); is_active lưu 0/1; KHÔNG tự set created_at/updated_at (server lo). Helper chung: lib/core/data/catalog_ops.dart (newId, setActiveRow, deleteById).
 - CÔNG THỨC (bánh, bán thành phẩm, sau này topping): dùng RecipeSection (lib/features/products/widgets/recipe_section.dart) + một RecipeEditor riêng (ProductRecipeEditor, SemiRecipeEditor…) mô tả bảng dữ liệu, loại nguyên liệu được chọn, "cho 1 …", cách Thử tính. Bảng chọn nguyên liệu nhóm theo loại (showPickerSheet groupOf). Nhãn loại: KindChip.
+- BỘ TÍNH TIỀN ĐƠN: lib/core/calc/order_calc.dart (lineTotal, orderTotal, toppingAmountPerItem) – MỌI chỗ tính tiền dòng / tổng đơn (form, danh sách, chi tiết, doanh thu, lời lỗ sau này) PHẢI dùng bộ này. Test: test/core/calc/order_calc_test.dart.
+- NGÀY GIỜ: lib/core/utils/vn_date.dart (giờ Việt Nam UTC+7, dateKey "yyyy-MM-dd", formatDueDate "Thứ Bảy, 24/10 – 14:30"). Lịch / chọn giờ: showVnDatePicker / showVnTimePicker (lib/core/l10n/vi_picker_localizations.dart – tuần bắt đầu Thứ Hai, giờ 24h, không cần package).
 - BỘ TÍNH CÔNG THỨC: lib/core/calc/recipe_calc.dart (hàm thuần calculateRequirements, expandSemi) – MỌI chỗ tính tổng nguyên liệu (Thử tính, Cần mua, giá vốn) PHẢI dùng bộ này, không tự tính lại. Không làm tròn khi tính, chỉ làm tròn khi hiển thị (lib/core/calc/calc_format.dart). Thiếu dữ liệu → CalcResult.issues (hiện cảnh báo, không bỏ qua im lặng). Nạp dữ liệu: lib/core/data/calc_data_repository.dart (loadCalcData / watchCalcData). Hiển thị 3 nhóm: RequirementsView (lib/core/widgets/requirements_view.dart). Unit test: test/core/calc/recipe_calc_test.dart – sửa bộ tính thì phải chạy `flutter test`.
 - Số điện thoại VN: lib/core/utils/phone.dart (normalizeVnPhone, validateVnPhone, formatVnPhone). Gọi điện / Zalo: lib/core/platform/open_url.dart (không cần package).
 
@@ -98,6 +101,15 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
 - "Đơn hợp lệ" = đơn KHÔNG ở trạng thái on_hold (Treo) hoặc cancelled (Hủy). Chỉ đơn hợp lệ được tính vào Cần mua, Còn thiếu, doanh thu, lời/lỗ.
 - Tiền topping của 1 dòng = giá topping × số phần × số bánh.
 - Đơn có thể gán Đợt ngay khi tạo, hoặc tạo trước rồi gom vào Đợt sau. Một đơn chỉ thuộc 1 Đợt.
+- QUYẾT ĐỊNH ĐÃ CHỐT – ĐƠN HÀNG (bước 3.2):
+  - KHÔNG có giảm giá cả đơn, KHÔNG có phụ thu.
+  - Tổng đơn = Σ dòng [số lượng × (giá bánh + Σ giá topping × số phần mỗi bánh)].
+  - Ngày hẹn = ngày + giờ, cả hai không bắt buộc (có giờ thì phải có ngày). Giờ lưu orders.due_time dạng "HH:mm" giờ Việt Nam (migration 0006). Hiển thị "Thứ Bảy, 24/10 – 14:30".
+  - Tạo nhanh khách ngay trong form đơn (tên + SĐT, vẫn theo luật không trùng tên), tạo xong tự chọn.
+  - Giá dòng sửa được; khác bảng giá → nhãn "Giá riêng". Số lượng là số nguyên ≥ 1. Chỉ chọn bánh / topping đang dùng.
+  - Lưu đơn: order + dòng + topping trong 1 transaction; ảnh chụp tên + giá; bắt buộc có khách và ≥ 1 dòng; lưu created_by + created_by_name.
+  - Sửa đơn khi trạng thái Mới / Chờ giao / Treo; Đã giao / Hủy chỉ xem. Dòng cũ giữ giá đã lưu, dòng mới lấy giá hiện tại; bánh / topping đã ngừng vẫn hiện trong dòng cũ.
+  - Tiền thanh toán không được vượt tổng đơn (làm ở bước 3.4).
 
 ### 4.4 Thanh toán
 - Lưu từng lần trả: ngày, số tiền, hình thức (tiền mặt / chuyển khoản).
@@ -130,9 +142,14 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
    ✅ HOÀN THÀNH (khung 4 tab, đã dọn bản thử, đã chạy 0003, đã test điện thoại thật).
 2. Danh mục ✅ XONG PHẦN CODE (2.1 Khách hàng, 2.2 Nguyên liệu, 2.3 Bánh + công thức, 2.3b Vật tư + bán thành phẩm + bộ tính công thức, 2.4 Topping, ô số VnNumberField).
    ← ĐANG LÀM bước 2.5: test tổng Giai đoạn 2 trên điện thoại.
-3. Đơn hàng + thanh toán
+3. Đơn hàng + thanh toán ← ĐANG LÀM (3.2 tạo / sửa đơn: xong phần code, chờ test).
 4. Đợt bánh + lượt nấu + giao bánh
 5. Đi chợ + lời lỗ
 6. Báo cáo + chia sẻ Zalo
 7. Kiểm thử + đưa web lên mạng
 8. (Tùy chọn) Lên đơn từ tin nhắn Zalo
+
+## 7. Việc phải làm trước khi dùng thật (Giai đoạn 7)
+1. Xem lại gói PowerSync: gói Free tự TẮT instance nếu lâu không dùng → cân nhắc gói trả phí hoặc cách giữ instance hoạt động.
+2. Hướng dẫn nhân viên dùng bộ gõ Unikey / EVKey trên Windows (bộ gõ khác dễ lỗi khi gõ tiếng Việt trên web).
+3. Khi thanh trạng thái báo "Mất kết nối" / "Không kết nối được máy chủ đồng bộ" kéo dài: vào PowerSync Dashboard → Health → Redeploy.

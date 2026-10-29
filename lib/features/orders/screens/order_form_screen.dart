@@ -1,0 +1,400 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/data/app_database.dart';
+import '../../../core/utils/phone.dart';
+import '../../../core/utils/vn_number.dart';
+import '../../../core/widgets/catalog/catalog_list.dart';
+import '../../../core/widgets/catalog/catalog_widgets.dart';
+import '../../../core/widgets/catalog/form_page.dart';
+import '../../../core/widgets/catalog/picker_sheet.dart';
+import '../../auth/data/auth_repository.dart';
+import '../../products/models/product.dart';
+import '../../stores/data/store_session.dart';
+import '../data/order_repository.dart';
+import '../models/order.dart';
+import '../models/order_draft.dart';
+import '../widgets/customer_picker.dart';
+import '../widgets/due_date_section.dart';
+import 'order_line_editor.dart';
+
+/// Tạo đơn mới ([orderId] = null) hoặc sửa đơn có sẵn.
+/// Đơn Đã giao / Hủy chỉ xem (không mở được màn sửa).
+class OrderFormScreen extends StatefulWidget {
+  const OrderFormScreen({super.key, required this.session, required this.auth, this.orderId});
+
+  final StoreSession session;
+  final AuthRepository auth;
+  final String? orderId;
+
+  @override
+  State<OrderFormScreen> createState() => _OrderFormScreenState();
+}
+
+class _OrderFormScreenState extends State<OrderFormScreen> {
+  static const _repo = OrderRepository();
+
+  OrderDraft? _draft;
+  bool _loading = true;
+  bool _saving = false;
+  String? _error;
+  final _address = TextEditingController();
+  final _shipper = TextEditingController();
+  final _note = TextEditingController();
+
+  bool get _isEdit => widget.orderId != null;
+  String? get _storeId => widget.session.current?.storeId;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final draft = _isEdit ? await _repo.loadDraft(widget.orderId!) : OrderDraft();
+    if (draft != null) {
+      _address.text = draft.address;
+      _shipper.text = draft.shipper;
+      _note.text = draft.note;
+    }
+    if (mounted) {
+      setState(() {
+        _draft = draft;
+        _loading = false;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _address.dispose();
+    _shipper.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _chooseCustomer(OrderDraft draft) async {
+    final storeId = _storeId;
+    if (storeId == null) return;
+    final picked = await pickCustomer(context, storeId);
+    if (picked == null) return;
+    setState(() {
+      final oldAddress = draft.customer?.address ?? '';
+      draft.customer = picked;
+      // Địa chỉ giao tự điền từ khách (nếu chưa nhập, hoặc đang là địa chỉ của khách cũ).
+      if (_address.text.trim().isEmpty || _address.text.trim() == oldAddress.trim()) {
+        _address.text = picked.address ?? '';
+      }
+      _error = null;
+    });
+  }
+
+  Future<void> _addLine(OrderDraft draft) async {
+    final storeId = _storeId;
+    if (storeId == null) return;
+    final rows = await appDb.getAll('SELECT * FROM products WHERE store_id = ? AND is_active = 1', [storeId]);
+    final products = rows.map(Product.fromRow).toList();
+    if (!mounted) return;
+    final picked = await showPickerSheet<Product>(
+      context,
+      title: 'Chọn bánh',
+      items: products,
+      nameOf: (p) => p.name,
+      subtitleOf: (p) => p.priceText,
+      searchHint: 'Tìm bánh (không cần dấu)',
+      emptyText: 'Không có bánh đang bán. Thêm bánh ở Menu & Cài đặt → Bánh.',
+    );
+    final p = picked?.item;
+    if (p == null || !mounted) return;
+    final result = await showOrderLineEditor(
+      context,
+      storeId: storeId,
+      line: LineDraft(productId: p.id, productName: p.name, listPrice: p.price, unitPrice: p.price),
+    );
+    if (result?.line case final line?) {
+      setState(() {
+        draft.lines.add(line);
+        _error = null;
+      });
+    }
+  }
+
+  Future<void> _editLine(OrderDraft draft, int index) async {
+    final storeId = _storeId;
+    if (storeId == null) return;
+    final result = await showOrderLineEditor(context, storeId: storeId, line: draft.lines[index], canDelete: true);
+    if (result == null) return;
+    setState(() {
+      if (result.delete) {
+        draft.lines.removeAt(index);
+      } else {
+        draft.lines[index] = result.line!;
+      }
+    });
+  }
+
+  Future<void> _save(OrderDraft draft) async {
+    await commitTyping();
+    final storeId = _storeId;
+    final userId = widget.auth.userId;
+    if (_saving || storeId == null || userId == null) return;
+    if (draft.customer == null) {
+      setState(() => _error = 'Hãy chọn khách cho đơn.');
+      return;
+    }
+    if (draft.lines.isEmpty) {
+      setState(() => _error = 'Đơn phải có ít nhất 1 dòng bánh.');
+      return;
+    }
+    draft
+      ..address = _address.text
+      ..shipper = _shipper.text
+      ..note = _note.text;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final id = await _repo.save(draft, storeId: storeId, userId: userId, userName: widget.auth.displayName);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_isEdit ? 'Đã lưu đơn' : 'Đã tạo đơn')),
+      );
+      if (_isEdit) {
+        context.pop();
+      } else {
+        context.pushReplacement('/orders/$id');
+      }
+    } on StateError catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final draft = _draft;
+    if (_loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (draft == null) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: const CatalogEmptyState(icon: Icons.receipt_long, message: 'Không tìm thấy đơn này.'),
+      );
+    }
+    if (!draft.status.editable) {
+      return Scaffold(
+        appBar: AppBar(title: Text(draft.code ?? 'Đơn hàng')),
+        body: CatalogEmptyState(
+          icon: Icons.lock_outline,
+          message: 'Đơn "${draft.status.label}" chỉ được xem, không sửa được.',
+        ),
+      );
+    }
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(title: Text(_isEdit ? 'Sửa đơn ${draft.code ?? ''}' : 'Tạo đơn')),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+          children: [
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 600),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _customerCard(draft, theme),
+                    const SectionTitle('Hình thức nhận'),
+                    SegmentedButton<DeliveryMethod>(
+                      segments: [
+                        for (final m in DeliveryMethod.values)
+                          ButtonSegment(
+                            value: m,
+                            label: Text(m.label),
+                            icon: Icon(m == DeliveryMethod.delivery ? Icons.local_shipping : Icons.storefront),
+                          ),
+                      ],
+                      selected: {draft.method},
+                      onSelectionChanged: (s) => setState(() {
+                        draft.method = s.first;
+                        if (draft.method == DeliveryMethod.delivery && _address.text.trim().isEmpty) {
+                          _address.text = draft.customer?.address ?? '';
+                        }
+                      }),
+                    ),
+                    if (draft.method == DeliveryMethod.delivery) ...[
+                      formGap,
+                      TextFormField(
+                        controller: _address,
+                        decoration: const InputDecoration(
+                          labelText: 'Địa chỉ giao',
+                          helperText: 'Tự điền từ khách, sửa được cho riêng đơn này',
+                        ),
+                        textCapitalization: TextCapitalization.sentences,
+                        minLines: 1,
+                        maxLines: 3,
+                      ),
+                      formGap,
+                      TextFormField(
+                        controller: _shipper,
+                        decoration: const InputDecoration(labelText: 'Người giao (không bắt buộc)'),
+                        textCapitalization: TextCapitalization.words,
+                      ),
+                    ],
+                    const SectionTitle('Ngày hẹn'),
+                    DueDateSection(
+                      date: draft.dueDate,
+                      time: draft.dueTime,
+                      onChanged: (date, time) => setState(() {
+                        draft.dueDate = date;
+                        draft.dueTime = date == null ? null : time;
+                      }),
+                    ),
+                    const SectionTitle('Bánh'),
+                    for (var i = 0; i < draft.lines.length; i++) _lineCard(draft, i, theme),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () => _addLine(draft),
+                        icon: const Icon(Icons.add),
+                        label: const Text('Thêm bánh'),
+                      ),
+                    ),
+                    formGap,
+                    TextFormField(
+                      controller: _note,
+                      decoration: const InputDecoration(labelText: 'Ghi chú đơn'),
+                      textCapitalization: TextCapitalization.sentences,
+                      minLines: 2,
+                      maxLines: 5,
+                    ),
+                    if (_error != null) ...[formGap, ErrorText(_error!)],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: _bottomBar(draft, theme),
+    );
+  }
+
+  Widget _customerCard(OrderDraft draft, ThemeData theme) {
+    final c = draft.customer;
+    return Card(
+      margin: EdgeInsets.zero,
+      child: ListTile(
+        minTileHeight: 64,
+        leading: Icon(Icons.person, color: theme.colorScheme.primary),
+        title: Text(
+          c == null ? 'Chọn khách *' : c.name,
+          style: TextStyle(fontWeight: FontWeight.w700, color: c == null ? theme.colorScheme.primary : null),
+        ),
+        subtitle: c == null
+            ? const Text('Tìm theo tên / SĐT hoặc tạo nhanh khách mới')
+            : Text([if (c.phone != null && c.phone!.isNotEmpty) formatVnPhone(c.phone), c.address ?? '']
+                .where((s) => s.isNotEmpty)
+                .join(' · ')),
+        trailing: Text(c == null ? 'Chọn' : 'Đổi', style: TextStyle(color: theme.colorScheme.primary)),
+        onTap: () => _chooseCustomer(draft),
+      ),
+    );
+  }
+
+  Widget _lineCard(OrderDraft draft, int index, ThemeData theme) {
+    final line = draft.lines[index];
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => _editLine(draft, index),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${line.quantity} × ${line.productName}',
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+                    ),
+                  ),
+                  Text(formatVnd(line.total), style: const TextStyle(fontWeight: FontWeight.w700)),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text('${formatVnd(line.unitPrice)} / cái'),
+                  if (line.isCustomPrice) const WarningChip('Giá riêng'),
+                  if (!line.productActive) const WarningChip('Bánh đã ngừng bán'),
+                ],
+              ),
+              for (final t in line.toppings)
+                Text(
+                  '+ ${t.name} × ${t.portions} phần (${formatVnd(t.unitPrice)}/phần)'
+                  '${t.active ? '' : ' – đã ngừng dùng'}',
+                  style: theme.textTheme.bodySmall,
+                ),
+              if (line.note.isNotEmpty)
+                Text('Ghi chú: ${line.note}', style: theme.textTheme.bodySmall?.copyWith(fontStyle: FontStyle.italic)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _bottomBar(OrderDraft draft, ThemeData theme) {
+    return SafeArea(
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surface,
+          border: Border(top: BorderSide(color: theme.colorScheme.outlineVariant)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Tổng: ${formatVnd(draft.total)}',
+                style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ),
+            FilledButton.icon(
+              onPressed: _saving ? null : () => _save(draft),
+              icon: const Icon(Icons.check),
+              label: Text(_saving ? 'Đang lưu…' : 'Lưu'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Dòng báo lỗi đỏ dưới form.
+class ErrorText extends StatelessWidget {
+  const ErrorText(this.message, {super.key});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: colors.errorContainer, borderRadius: BorderRadius.circular(12)),
+      child: Text(message, style: TextStyle(color: colors.onErrorContainer)),
+    );
+  }
+}
