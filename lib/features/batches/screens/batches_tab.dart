@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/calc/batch_calc.dart';
 import '../../../core/utils/vn_number.dart';
 import '../../../core/widgets/catalog/catalog_widgets.dart';
+import '../../../core/widgets/collapsible_section.dart';
 import '../../stores/data/store_session.dart';
 import '../data/batch_repository.dart';
 import '../models/batch.dart';
@@ -72,23 +73,26 @@ class _BatchesTabState extends State<BatchesTab> {
     final expanded = !collapsible || _showCompleted;
     final theme = Theme.of(context);
     return [
-      InkWell(
-        onTap: collapsible ? () => setState(() => _showCompleted = !_showCompleted) : null,
-        child: Padding(
+      if (collapsible)
+        // Nhóm Hoàn thành: nút khung thu gọn dùng chung (thu gọn mặc định).
+        Padding(
+          padding: const EdgeInsets.fromLTRB(0, 16, 0, 8),
+          child: CollapsibleHeader(
+            icon: Icons.inventory_2_outlined,
+            title: status.label,
+            count: items.length,
+            expanded: expanded,
+            onTap: () => setState(() => _showCompleted = !_showCompleted),
+          ),
+        )
+      else
+        Padding(
           padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '${status.label} (${items.length})',
-                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-                ),
-              ),
-              if (collapsible) Icon(expanded ? Icons.expand_less : Icons.expand_more),
-            ],
+          child: Text(
+            '${status.label} (${items.length})',
+            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
         ),
-      ),
       if (expanded)
         for (final b in items)
           Padding(

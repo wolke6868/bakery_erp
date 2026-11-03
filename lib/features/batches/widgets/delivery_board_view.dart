@@ -8,6 +8,7 @@ import '../../../core/utils/phone.dart';
 import '../../../core/utils/vn_date.dart';
 import '../../../core/utils/vn_number.dart';
 import '../../../core/widgets/catalog/catalog_widgets.dart';
+import '../../../core/widgets/collapsible_section.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../orders/data/order_repository.dart';
 import '../../orders/data/payment_repository.dart';
@@ -145,8 +146,6 @@ class _DeliveryBoardViewState extends State<DeliveryBoardView> {
     _snack('Đã hoàn tác $n đơn');
   }
 
-  Future<void> _showInvalid(List<Order> invalid) => _openOrders(invalid);
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -223,27 +222,18 @@ class _DeliveryBoardViewState extends State<DeliveryBoardView> {
             onCollect: () => _collect(card),
             onDeliver: () => _deliver(card),
           ),
-        // ---- Đã giao (thu gọn) ----
+        // ---- Đã giao (thu gọn) – nút khung thu gọn dùng chung ----
         if (tab.done.isNotEmpty) ...[
-          InkWell(
+          const SizedBox(height: 4),
+          CollapsibleHeader(
+            key: const ValueKey('delivery_done'),
+            icon: Icons.task_alt,
+            title: 'Đã giao',
+            count: tab.done.length,
+            expanded: _showDone,
             onTap: () => setState(() => _showDone = !_showDone),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Row(
-                children: [
-                  Icon(Icons.task_alt, color: Colors.green.shade800),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Đã giao (${tab.done.length})',
-                      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                  Icon(_showDone ? Icons.expand_less : Icons.expand_more),
-                ],
-              ),
-            ),
           ),
+          const SizedBox(height: 8),
           if (_showDone)
             for (final card in tab.done)
               _DoneCardView(
@@ -254,15 +244,29 @@ class _DeliveryBoardViewState extends State<DeliveryBoardView> {
                 onUndo: () => _undo(card),
               ),
         ],
-        // ---- Treo / Hủy: chỉ 1 dòng nhỏ ----
+        // ---- Đơn Treo / Hủy: không có thẻ, chỉ 1 mục thu gọn (bấm mở danh sách) ----
         if (board.invalid.isNotEmpty)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () => _showInvalid(board.invalid),
-              icon: const Icon(Icons.visibility_outlined),
-              label: Text('${board.invalid.length} đơn Treo/Hủy – xem'),
-            ),
+          CollapsibleSection(
+            key: const ValueKey('delivery_invalid'),
+            icon: Icons.block,
+            title: 'Đơn Treo / Hủy',
+            count: board.invalid.length,
+            children: [
+              for (final o in board.invalid)
+                Card(
+                  margin: const EdgeInsets.only(bottom: 6),
+                  child: ListTile(
+                    minTileHeight: 56,
+                    title: Text(
+                      o.customerName ?? '(khách đã bị xóa)',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(o.items.map(itemSummary).join(', ')),
+                    trailing: OrderStatusChip(o.status),
+                    onTap: () => context.push('/orders/${o.id}'),
+                  ),
+                ),
+            ],
           ),
       ],
     );
@@ -388,7 +392,8 @@ class _DeliveryCardView extends StatelessWidget {
                   ),
                 ),
               if (card.dueText != null) _IconLine(Icons.schedule, card.dueText!, color: muted),
-              if (card.shippers.isNotEmpty) _IconLine(Icons.delivery_dining, 'Người giao: ${card.shippers.join(', ')}', color: muted),
+              if (card.shippers.isNotEmpty)
+                _IconLine(Icons.delivery_dining, 'Người giao: ${card.shippers.join(', ')}', color: muted),
               const SizedBox(height: 6),
               Text(card.itemsSummary, style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600)),
               for (final note in card.notes)
@@ -402,7 +407,10 @@ class _DeliveryCardView extends StatelessWidget {
                       Icon(Icons.sticky_note_2_outlined, size: 18, color: Colors.brown.shade900),
                       const SizedBox(width: 6),
                       Expanded(
-                        child: Text(note, style: TextStyle(color: Colors.brown.shade900, fontWeight: FontWeight.w700)),
+                        child: Text(
+                          note,
+                          style: TextStyle(color: Colors.brown.shade900, fontWeight: FontWeight.w700),
+                        ),
                       ),
                     ],
                   ),
@@ -547,7 +555,9 @@ class _IconLine extends StatelessWidget {
         children: [
           Icon(icon, size: 18, color: color),
           const SizedBox(width: 6),
-          Expanded(child: Text(text, style: TextStyle(color: color))),
+          Expanded(
+            child: Text(text, style: TextStyle(color: color)),
+          ),
         ],
       ),
     );

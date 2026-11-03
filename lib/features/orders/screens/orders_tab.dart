@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/utils/vn_number.dart';
 import '../../../core/widgets/catalog/catalog_widgets.dart';
+import '../../../core/widgets/collapsible_section.dart';
 import '../../batches/models/batch.dart';
 import '../../batches/widgets/batch_chips.dart';
 import '../../stores/data/store_session.dart';
@@ -162,14 +163,14 @@ class _OrdersTabState extends State<OrdersTab> {
               for (final p in PaymentFilter.values)
                 // Chip "Trả dư" chỉ hiện khi có đơn trả dư (hoặc đang chọn nó).
                 if (p != PaymentFilter.overpaid || (view.paymentCounts[p] ?? 0) > 0 || _payment == p)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: ChoiceChip(
-                    label: Text('${p.label} (${view.paymentCounts[p] ?? 0})'),
-                    selected: _payment == p,
-                    onSelected: (_) => setState(() => _payment = p),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      label: Text('${p.label} (${view.paymentCounts[p] ?? 0})'),
+                      selected: _payment == p,
+                      onSelected: (_) => setState(() => _payment = p),
+                    ),
                   ),
-                ),
             ],
           ),
         ),
@@ -230,18 +231,7 @@ class _GroupHeader extends StatelessWidget {
       title = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const Icon(Icons.inbox_outlined, size: 20),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  'Chưa gán đợt (${t.count})',
-                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-                ),
-              ),
-            ],
-          ),
+          Text('Chưa gán đợt (${t.count})', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
           const SizedBox(height: 2),
           summary,
         ],
@@ -278,24 +268,16 @@ class _GroupHeader extends StatelessWidget {
       );
     }
 
+    // Nút khung thu gọn dùng chung, GIỮ màu đợt cho nền tiêu đề nhóm.
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Material(
-        color: group.color.header,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: onToggle,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                Expanded(child: title),
-                Icon(open ? Icons.expand_less : Icons.expand_more, semanticLabel: open ? 'Thu gọn' : 'Mở'),
-              ],
-            ),
-          ),
-        ),
+      child: CollapsibleHeader(
+        icon: group.isUnassigned ? Icons.inbox_outlined : Icons.bakery_dining,
+        titleWidget: title,
+        background: group.color.header,
+        foreground: group.isUnassigned ? null : group.color.ink,
+        expanded: open,
+        onTap: onToggle,
       ),
     );
   }

@@ -110,7 +110,8 @@ void main() {
     expect(find.text('Chưa ghi số đã nấu (không bắt buộc)'), findsOneWidget);
     expect(find.text('Còn thiếu'), findsNothing);
     expect(find.text('Tổng tiền đơn hợp lệ'), findsNothing);
-    expect(find.text('Xem đơn hàng (1)'), findsOneWidget);
+    expect(find.text('Xem đơn hàng'), findsOneWidget); // nút khung thu gọn, số đơn ở ô tròn
+    expect(find.descendant(of: find.byKey(const ValueKey('cooking_orders')), matching: find.text('1')), findsOneWidget);
     expect(find.text('Nguyên liệu dự kiến'), findsOneWidget); // tiêu đề mục thu gọn
     expect(find.text('Chị Lan'), findsNothing); // danh sách đơn đang thu gọn
 

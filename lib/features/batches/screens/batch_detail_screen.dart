@@ -12,6 +12,7 @@ import '../../../core/calc/order_calc.dart';
 import '../../../core/theme/payment_palette.dart';
 import '../../../core/utils/vn_number.dart';
 import '../../../core/widgets/catalog/catalog_widgets.dart';
+import '../../../core/widgets/collapsible_section.dart';
 import '../../../core/widgets/requirements_view.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../orders/data/order_routes.dart';
@@ -389,15 +390,8 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
         return _Requirements(data: calc, orders: valid.toList());
       },
     );
-    Widget collapsible(String key, String title, List<Widget> children) => ExpansionTile(
-      key: ValueKey(key),
-      tilePadding: EdgeInsets.zero,
-      childrenPadding: const EdgeInsets.only(bottom: 8),
-      shape: const Border(),
-      collapsedShape: const Border(),
-      title: Text(title, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-      children: children,
-    );
+    Widget collapsible(String key, String title, IconData icon, List<Widget> children, {int? count}) =>
+        CollapsibleSection(key: ValueKey(key), title: title, icon: icon, count: count, children: children);
 
     return [
       // ---- Tiến độ ước chừng (chỉ khi đã có lượt nấu) ----
@@ -481,7 +475,7 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
       // ---- Topping ----
       if (s.toppings.isNotEmpty)
         if (collapseExtras)
-          collapsible('cooking_toppings', 'Topping (${s.toppings.length} loại)', [toppingTable])
+          collapsible('cooking_toppings', 'Topping', Icons.cookie_outlined, [toppingTable], count: s.toppings.length)
         else ...[
           const SizedBox(height: 12),
           toppingTable,
@@ -489,7 +483,7 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
 
       // ---- Nguyên liệu dự kiến ----
       if (collapseExtras)
-        collapsible('cooking_requirements', 'Nguyên liệu dự kiến', [requirements])
+        collapsible('cooking_requirements', 'Nguyên liệu dự kiến', Icons.egg_outlined, [requirements])
       else ...[
         const SectionTitle('Nguyên liệu dự kiến'),
         requirements,
@@ -666,17 +660,11 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
               ),
             ),
           ..._cookingInfo(context, data, showCooked: true, collapseExtras: true),
-          ExpansionTile(
+          CollapsibleSection(
             key: const ValueKey('cooking_orders'),
-            tilePadding: EdgeInsets.zero,
-            childrenPadding: const EdgeInsets.only(bottom: 8),
-            shape: const Border(),
-            collapsedShape: const Border(),
-            leading: const Icon(Icons.receipt_long_outlined),
-            title: Text(
-              'Xem đơn hàng (${s.validOrders})',
-              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-            ),
+            icon: Icons.receipt_long_outlined,
+            title: 'Xem đơn hàng',
+            count: s.validOrders,
             children: _orderListItems(context, data),
           ),
         ] else ...[
@@ -714,14 +702,10 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
 
         // ---- Thông tin nấu: chế độ giao bánh → thu gọn "Xem thông tin nấu" ----
         if (deliveryMode)
-          ExpansionTile(
+          CollapsibleSection(
             key: const ValueKey('cooking_info'),
-            tilePadding: EdgeInsets.zero,
-            childrenPadding: const EdgeInsets.only(bottom: 8),
-            shape: const Border(),
-            collapsedShape: const Border(),
-            leading: const Icon(Icons.soup_kitchen_outlined),
-            title: Text('Xem thông tin nấu', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+            icon: Icons.soup_kitchen_outlined,
+            title: 'Xem thông tin nấu',
             children: _cookingInfo(
               context,
               data,

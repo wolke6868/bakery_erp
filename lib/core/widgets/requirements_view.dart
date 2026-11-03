@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../calc/calc_format.dart';
 import '../calc/recipe_calc.dart';
+import 'collapsible_section.dart';
 import 'striped_table.dart';
 
 /// Hiện kết quả bộ tính, dùng cho Thử tính (Bánh / Topping / Bán thành phẩm), Nguyên liệu
@@ -30,7 +31,6 @@ class RequirementsView extends StatelessWidget {
       isPinned: (t) => t.ingredient.isPinned,
       nameOf: (t) => t.ingredient.name,
     );
-    final theme = Theme.of(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -56,30 +56,22 @@ class RequirementsView extends StatelessWidget {
             ),
           ),
         if (semis.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              childrenPadding: const EdgeInsets.only(bottom: 8),
-              shape: const Border(),
-              collapsedShape: const Border(),
-              title: Text(
-                'Cần chuẩn bị (bán thành phẩm) – ${semis.length}',
-                style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+          CollapsibleSection(
+            icon: Icons.soup_kitchen_outlined,
+            title: 'Cần chuẩn bị (bán thành phẩm)',
+            count: semis.length,
+            children: [
+              StripedTable(
+                columns: const [
+                  StripedColumn('Bán thành phẩm', flex: 2),
+                  StripedColumn('Cần làm', numeric: true, flex: 3),
+                ],
+                rows: [
+                  for (final t in semis) [t.ingredient.name, formatSemiTotal(t)],
+                ],
+                cellStyle: (_, col) => col == 1 ? const TextStyle(fontWeight: FontWeight.w600) : null,
               ),
-              children: [
-                StripedTable(
-                  columns: const [
-                    StripedColumn('Bán thành phẩm', flex: 2),
-                    StripedColumn('Cần làm', numeric: true, flex: 3),
-                  ],
-                  rows: [
-                    for (final t in semis) [t.ingredient.name, formatSemiTotal(t)],
-                  ],
-                  cellStyle: (_, col) => col == 1 ? const TextStyle(fontWeight: FontWeight.w600) : null,
-                ),
-              ],
-            ),
+            ],
           ),
       ],
     );

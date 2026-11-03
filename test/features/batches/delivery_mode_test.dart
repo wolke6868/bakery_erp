@@ -112,7 +112,7 @@ void main() {
     expect(find.text('Đã giao 0/3 đơn · Đã thu 0 đ / 600.000 đ'), findsOneWidget);
     expect(find.text('Giao tận nơi (1)'), findsOneWidget);
     expect(find.text('Khách tới lấy (1)'), findsOneWidget);
-    expect(find.text('1 đơn Treo/Hủy – xem'), findsOneWidget);
+    expect(find.text('Đơn Treo / Hủy'), findsOneWidget); // mục thu gọn, không có thẻ
     // Thẻ Chị Lan gom 2 đơn; ghi chú nổi bật; tiền còn phải thu.
     // Thứ tự 2 đơn cùng hẹn phụ thuộc mã đơn ngẫu nhiên → kiểm tra cả 2 cách.
     expect(
@@ -139,13 +139,16 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Đã giao').last);
     await settle(tester);
     expect(find.text('Đã giao 2/3 đơn · Đã thu 500.000 đ / 600.000 đ'), findsOneWidget);
-    expect(find.text('Đã giao (1)'), findsOneWidget); // thẻ xuống phần Đã giao (thu gọn)
+    // Thẻ xuống phần "Đã giao" (nút khung thu gọn, số thẻ ở ô tròn).
+    expect(find.descendant(of: find.byKey(const ValueKey('delivery_done')), matching: find.text('1')), findsOneWidget);
     final lan = (await tester.runAsync(() => orders.loadAll('s1')))!.where((o) => o.customerId == 'lan');
     expect(lan.every((o) => o.status == OrderStatus.delivered && o.deliveredAt != null), isTrue);
     expect(lan.every((o) => o.paymentStatus == PaymentStatus.paid), isTrue);
 
     // Hoàn tác giao.
-    await tapText(tester, 'Đã giao (1)');
+    await tester.ensureVisible(find.byKey(const ValueKey('delivery_done')));
+    await tester.tap(find.byKey(const ValueKey('delivery_done')));
+    await settle(tester);
     await tapText(tester, 'Hoàn tác giao');
     await tester.tap(find.widgetWithText(FilledButton, 'Hoàn tác'));
     await settle(tester);
