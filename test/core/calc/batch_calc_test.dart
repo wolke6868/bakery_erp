@@ -159,4 +159,65 @@ void main() {
       expect(resolvePresetBatch(), isNull);
     });
   });
+
+  group('trạng thái đơn đi theo trạng thái đợt (3.6b)', () {
+    test('Nấu bánh → Bắt đầu giao: đổi đơn Mới; lùi Đang giao → Nấu bánh: hỏi đổi Chờ giao về Mới', () {
+      expect(promotesNewOrders(BatchStatus.cooking, BatchStatus.delivering), isTrue);
+      expect(promotesNewOrders(BatchStatus.collecting, BatchStatus.cooking), isFalse);
+      expect(promotesNewOrders(BatchStatus.delivering, BatchStatus.completed), isFalse);
+      expect(promotesNewOrders(BatchStatus.completed, BatchStatus.delivering), isFalse); // lùi Hoàn thành
+      expect(offersDemoteAwaiting(BatchStatus.delivering, BatchStatus.cooking), isTrue);
+      expect(offersDemoteAwaiting(BatchStatus.completed, BatchStatus.delivering), isFalse);
+      expect(offersDemoteAwaiting(BatchStatus.cooking, BatchStatus.collecting), isFalse);
+    });
+
+    test('gán vào đợt Đang giao: Mới → Chờ giao; đợt khác / trạng thái khác giữ nguyên', () {
+      expect(statusWhenAssigned('new', BatchStatus.delivering), 'awaiting_delivery');
+      expect(statusWhenAssigned('new', BatchStatus.cooking), 'new');
+      expect(statusWhenAssigned('new', BatchStatus.collecting), 'new');
+      for (final s in ['awaiting_delivery', 'on_hold', 'cancelled', 'delivered']) {
+        expect(statusWhenAssigned(s, BatchStatus.delivering), s, reason: s);
+      }
+    });
+
+    test('bỏ khỏi đợt: Chờ giao → Mới; Treo / Hủy / Đã giao / Mới giữ nguyên', () {
+      expect(statusWhenRemoved('awaiting_delivery'), 'new');
+      for (final s in ['new', 'on_hold', 'cancelled', 'delivered']) {
+        expect(statusWhenRemoved(s), s, reason: s);
+      }
+    });
+
+    test('đổi đợt trong form = rời đợt cũ rồi gán đợt mới', () {
+      // Chờ giao ở đợt đang giao → chuyển sang đợt đang nấu → về Mới.
+      expect(statusWhenBatchChanged('awaiting_delivery', hadBatch: true, newBatchStatus: BatchStatus.cooking), 'new');
+      // Chờ giao ở đợt A đang giao → đợt B cũng đang giao → vẫn Chờ giao.
+      expect(
+        statusWhenBatchChanged('awaiting_delivery', hadBatch: true, newBatchStatus: BatchStatus.delivering),
+        'awaiting_delivery',
+      );
+      // Chưa gán, Mới → gán đợt đang giao → Chờ giao.
+      expect(
+        statusWhenBatchChanged('new', hadBatch: false, newBatchStatus: BatchStatus.delivering),
+        'awaiting_delivery',
+      );
+      // Chưa gán, Chờ giao (đặt tay) → gán đợt Lên đơn → giữ Chờ giao.
+      expect(
+        statusWhenBatchChanged('awaiting_delivery', hadBatch: false, newBatchStatus: BatchStatus.collecting),
+        'awaiting_delivery',
+      );
+      // Bỏ khỏi đợt.
+      expect(statusWhenBatchChanged('awaiting_delivery', hadBatch: true), 'new');
+    });
+
+    test('cảnh báo Hoàn thành: đơn hợp lệ chưa giao, liệt kê tối đa 5 mã', () {
+      expect(isUndeliveredValid('new'), isTrue);
+      expect(isUndeliveredValid('awaiting_delivery'), isTrue);
+      expect(isUndeliveredValid('delivered'), isFalse);
+      expect(isUndeliveredValid('on_hold'), isFalse);
+      expect(isUndeliveredValid('cancelled'), isFalse);
+      expect(listCodesShort(['A', 'B']), 'A, B');
+      expect(listCodesShort(['1', '2', '3', '4', '5']), '1, 2, 3, 4, 5');
+      expect(listCodesShort(['1', '2', '3', '4', '5', '6', '7', '8']), '1, 2, 3, 4, 5 và 3 đơn khác');
+    });
+  });
 }

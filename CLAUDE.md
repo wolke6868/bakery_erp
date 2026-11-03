@@ -139,6 +139,12 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
   - Đơn Treo / Hủy KHÔNG tính vào mọi tổng (số bánh, tiền, còn phải thu – OrderTotals đếm riêng invalidCount, ghi rõ "N đơn Treo / Hủy không tính vào tổng"); "Đã thu" vẫn tính mọi đơn (tiền thật đã nhận). Trong đợt vẫn giữ gán đợt, hiện mờ ở cuối. Đổi trạng thái KHÔNG đổi cờ Đơn đặt thêm, không đổi gán đợt.
   - Sửa đơn: Mới / Chờ giao / Treo; Đã giao / Đã hủy chỉ xem.
   - Xóa đơn (mọi trạng thái): CHỈ khi chưa có lần trả nào (kiểm tra lại trong transaction); có thanh toán → ẩn Xóa, ghi "Đơn đã có thanh toán – hãy Hủy thay vì xóa". Xóa kèm dòng bánh + topping trong 1 transaction.
+- QUYẾT ĐỊNH ĐÃ CHỐT – TRẠNG THÁI ĐƠN ĐI THEO TRẠNG THÁI ĐỢT (bước 3.6b). Chỉ đụng tới đơn Mới / Chờ giao; đơn Treo / Hủy / Đã giao LUÔN giữ nguyên. Cờ Đơn đặt thêm vẫn theo quy tắc riêng. Hàm thuần trong lib/core/calc/batch_calc.dart (promotesNewOrders, offersDemoteAwaiting, statusWhenAssigned, statusWhenRemoved, statusWhenBatchChanged, isUndeliveredValid, listCodesShort); test: batch_calc_test, batch_repository_test.
+  - Đợt Nấu bánh → "Bắt đầu giao": hộp xác nhận ghi "X đơn sẽ chuyển sang Chờ giao"; đồng ý → 1 transaction: đổi trạng thái đợt + mọi đơn MỚI của đợt → Chờ giao.
+  - Đơn tạo mới / gom / chọn đợt trong form vào đợt đang "Đang giao" → đơn Mới thành Chờ giao. Form đơn hiện nhãn "Đơn sẽ chuyển …".
+  - Lùi đợt Đang giao → Nấu bánh: hộp xác nhận có ô "Chuyển X đơn Chờ giao về Mới" (mặc định chọn). Đơn Đã giao giữ nguyên.
+  - Bỏ đơn Chờ giao ra khỏi đợt → đơn về Mới. Đổi đợt trong form = rời đợt cũ rồi gán đợt mới (statusWhenBatchChanged). Sửa đơn KHÔNG đổi đợt thì không đụng cờ / trạng thái (kể cả đợt đã Hoàn thành).
+  - Đợt → "Hoàn thành" khi còn đơn hợp lệ chưa Đã giao: hộp cảnh báo liệt kê mã đơn (tối đa 5 + "và N đơn khác"), nút "Vẫn hoàn thành". KHÔNG tự đổi đơn sang Đã giao.
 
 ### 4.4 Thanh toán
 - Lưu từng lần trả: ngày giờ, số tiền, hình thức (tiền mặt / chuyển khoản), ghi chú, NGƯỜI THU (payments.created_by + created_by_name, migration 0009).
@@ -206,7 +212,7 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
    - 3.3 Đợt bánh cơ bản ✅ XONG. 3.3b Khách có nhiều đơn ✅ XONG. 3.3c Tạo đơn ngay trong Đợt ✅ XONG. 3.3d Gọn bảng + Nguyên liệu chính (ghim) ✅ XONG (đã chạy 0007).
    - 3.4 Danh sách đơn (mặc định nhóm theo Đợt + nhóm "Chưa gán đợt") + màu đợt ✅ XONG (đã chạy 0008).
    - 3.5 Thanh toán ✅ XONG (đã chạy 0009).
-   - 3.6 Trạng thái đơn (Treo / Hủy / Đã giao, xóa đơn) ✅ XONG (đã chạy 0010).
+   - 3.6 Trạng thái đơn (Treo / Hủy / Đã giao, xóa đơn) ✅ XONG (đã chạy 0010). 3.6b Trạng thái đơn đi theo đợt ✅ XONG.
    - ← ĐANG LÀM 3.7: test tổng Giai đoạn 3 trên điện thoại (Đơn hàng + Đợt bánh + Thanh toán + Trạng thái đơn, offline, nhiều máy).
 4. Lượt nấu + bảng "Còn thiếu" + giao bánh
 5. Đi chợ + lời lỗ

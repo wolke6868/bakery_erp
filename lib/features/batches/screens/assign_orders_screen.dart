@@ -105,7 +105,8 @@ class _AssignOrdersScreenState extends State<AssignOrdersScreen> {
             color: Colors.orange.shade50,
             padding: const EdgeInsets.all(12),
             child: Text(
-              'Đợt đang "${batch.status.label}": đơn gom vào hoặc tạo mới sẽ được đánh dấu Đơn đặt thêm.',
+              'Đợt đang "${batch.status.label}": đơn gom vào hoặc tạo mới sẽ được đánh dấu Đơn đặt thêm'
+              '${batch.status == BatchStatus.delivering ? ' và chuyển "Chờ giao"' : ''}.',
               style: TextStyle(color: Colors.orange.shade900),
             ),
           ),

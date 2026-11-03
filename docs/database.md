@@ -222,6 +222,12 @@ stateDiagram-v2
 - `status_note`: lý do Treo / Hủy (không bắt buộc); trạng thái khác thì xóa.
 - **Đơn hợp lệ** = không Treo / Hủy. Đơn Treo / Hủy KHÔNG tính vào mọi tổng (số bánh, tiền, còn phải thu, nguyên liệu); trong Đợt vẫn giữ gán Đợt, hiện mờ ở cuối.
 - **Sửa đơn**: Mới / Chờ giao / Treo. Đã giao / Đã hủy chỉ xem.
+- **Trạng thái đơn đi theo trạng thái Đợt** (bước 3.6b) – chỉ đụng tới đơn Mới / Chờ giao, đơn Treo / Hủy / Đã giao luôn giữ nguyên:
+  - Đợt Nấu bánh → Đang giao: mọi đơn Mới của Đợt → Chờ giao (cùng 1 transaction với đổi trạng thái Đợt).
+  - Đơn tạo mới / gom / chọn vào Đợt đang Đang giao: Mới → Chờ giao.
+  - Lùi Đợt Đang giao → Nấu bánh: hỏi có chuyển các đơn Chờ giao về Mới không (mặc định có).
+  - Bỏ đơn Chờ giao ra khỏi Đợt: về Mới. Đổi Đợt = rời Đợt cũ rồi vào Đợt mới.
+  - Đợt → Hoàn thành khi còn đơn Mới / Chờ giao: chỉ cảnh báo (liệt kê mã đơn), KHÔNG tự đổi đơn sang Đã giao.
 
 ### 4.14 Thanh toán (migration 0009)
 - Mỗi lần trả lưu **người thu** (`created_by` mặc định `auth.uid()`, `created_by_name` lưu sẵn tên để hiện khi offline). Sửa lần trả không đổi người thu ban đầu.

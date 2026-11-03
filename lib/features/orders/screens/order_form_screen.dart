@@ -178,6 +178,12 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     final batch = _batchOf(draft.batchId);
     final changed = draft.batchId != draft.originalBatchId;
     final willBeLate = changed && batch != null && batch.status.acceptsOrders && lateAdditionFor(batch.status);
+    // Trạng thái đơn đi theo đợt (3.6b): vào đợt Đang giao → Chờ giao; rời đợt → Chờ giao về Mới.
+    final current = draft.status.code;
+    final nextStatus = !changed || (draft.batchId != null && batch == null)
+        ? current
+        : statusWhenBatchChanged(current, hadBatch: draft.originalBatchId != null, newBatchStatus: batch?.status);
+    final statusChanges = nextStatus != current;
     return Card(
       margin: EdgeInsets.zero,
       child: ListTile(
@@ -187,15 +193,24 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
           draft.batchId == null ? 'Chưa gán đợt' : (batch?.name ?? '(đợt không còn)'),
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
-        subtitle: batch == null
+        subtitle: batch == null && !statusChanges
             ? null
             : Wrap(
                 spacing: 6,
                 runSpacing: 4,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text(batch.status.label),
+                  if (batch != null) Text(batch.status.label),
                   if (willBeLate) const LateAdditionChip(label: 'Sẽ là Đơn đặt thêm'),
+                  if (statusChanges)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(color: Colors.amber.shade100, borderRadius: BorderRadius.circular(8)),
+                      child: Text(
+                        'Đơn sẽ chuyển "${OrderStatus.fromCode(nextStatus).label}"',
+                        style: TextStyle(fontSize: 12, color: Colors.brown.shade900, fontWeight: FontWeight.w600),
+                      ),
+                    ),
                 ],
               ),
         trailing: Text('Đổi', style: TextStyle(color: theme.colorScheme.primary)),

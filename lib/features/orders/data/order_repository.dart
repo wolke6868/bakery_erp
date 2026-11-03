@@ -194,6 +194,11 @@ class OrderRepository {
     return _database.writeTransaction((rawTx) async {
       final tx = _Tx(rawTx.execute, rawTx.getAll, rawTx.getOptional);
       final String orderId;
+      // Chỉ đọc đợt khi tạo mới hoặc ĐỔI đợt (giữ đợt thì không đụng tới cờ / trạng thái – kể cả
+      // khi đợt đó đã Hoàn thành).
+      final batchChanged = draft.isNew || draft.batchId != draft.originalBatchId;
+      final newBatchStatus = batchChanged ? await _batchStatus(tx, draft.batchId) : null;
+      final lateFlag = newBatchStatus != null && lateAdditionFor(newBatchStatus) ? 1 : 0;
       if (draft.isNew) {
         orderId = newId();
         final code = await _uniqueCode(tx, storeId);
@@ -206,7 +211,10 @@ class OrderRepository {
             storeId,
             code,
             customer.id,
-            OrderStatus.newOrder.code,
+            // Tạo trong đợt Đang giao → Chờ giao (statusWhenAssigned).
+            newBatchStatus == null
+                ? OrderStatus.newOrder.code
+                : statusWhenAssigned(OrderStatus.newOrder.code, newBatchStatus),
             draft.method.code,
             address,
             shipper,
@@ -214,7 +222,7 @@ class OrderRepository {
             dueTime,
             _nullIfEmpty(draft.note),
             draft.batchId,
-            await _lateFlag(tx, draft.batchId) ? 1 : 0,
+            lateFlag,
             userId,
             userName,
           ],
@@ -231,11 +239,17 @@ class OrderRepository {
           'shipper_name = ?, due_date = ?, due_time = ?, note = ? WHERE id = ?',
           [customer.id, draft.method.code, address, shipper, dueDate, dueTime, _nullIfEmpty(draft.note), orderId],
         );
-        // Đổi đợt → tính lại cờ "Đơn đặt thêm" theo đợt mới; giữ đợt thì giữ cờ cũ.
-        if (draft.batchId != draft.originalBatchId) {
-          await tx.execute('UPDATE orders SET batch_id = ?, is_late_addition = ? WHERE id = ?', [
+        // Đổi đợt → tính lại cờ "Đơn đặt thêm" và trạng thái (rời đợt cũ: Chờ giao → Mới; vào đợt
+        // Đang giao: Mới → Chờ giao) theo đợt mới; giữ đợt thì giữ nguyên.
+        if (batchChanged) {
+          await tx.execute('UPDATE orders SET batch_id = ?, is_late_addition = ?, status = ? WHERE id = ?', [
             draft.batchId,
-            await _lateFlag(tx, draft.batchId) ? 1 : 0,
+            lateFlag,
+            statusWhenBatchChanged(
+              current['status'] as String? ?? '',
+              hadBatch: draft.originalBatchId != null,
+              newBatchStatus: newBatchStatus,
+            ),
             orderId,
           ]);
         }
@@ -353,13 +367,13 @@ class OrderRepository {
     await tx.execute('DELETE FROM orders WHERE id = ?', [orderId]);
   });
 
-  /// Cờ "Đơn đặt thêm" khi gán đơn vào [batchId] (null = bỏ khỏi đợt → false).
-  /// Đợt đã Hoàn thành hoặc không còn → [StateError].
-  Future<bool> _lateFlag(_Tx tx, String? batchId) async {
-    if (batchId == null) return false;
+  /// Trạng thái đợt [batchId] (null = không gán đợt). Đợt không còn → [StateError].
+  /// Đợt Hoàn thành: [lateAdditionFor] sẽ ném [StateError] (không nhận đơn).
+  Future<BatchStatus?> _batchStatus(_Tx tx, String? batchId) async {
+    if (batchId == null) return null;
     final row = await tx.getOptional('SELECT status FROM batches WHERE id = ?', [batchId]);
     if (row == null) throw StateError('Đợt bánh đã chọn không còn (có thể đã bị xóa ở máy khác).');
-    return lateAdditionFor(BatchStatus.fromCode(row['status'] as String?));
+    return BatchStatus.fromCode(row['status'] as String?);
   }
 
   /// Mã đơn chưa có trong cửa hàng (trên máy). Trùng với máy khác thì server tự đổi.

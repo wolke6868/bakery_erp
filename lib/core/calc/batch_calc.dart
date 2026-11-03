@@ -217,6 +217,45 @@ BatchSummary summarizeBatch(Iterable<BatchOrderInput> orders) {
 bool clearsLateFlags(BatchStatus from, BatchStatus to) => from == BatchStatus.cooking && to == BatchStatus.collecting;
 
 // ---------------------------------------------------------------------------
+// TRẠNG THÁI ĐƠN ĐI THEO TRẠNG THÁI ĐỢT (bước 3.6b). Chỉ đụng tới đơn Mới / Chờ giao;
+// đơn Treo / Hủy / Đã giao luôn giữ nguyên. Cờ "Đơn đặt thêm" theo quy tắc riêng ở trên.
+// ---------------------------------------------------------------------------
+
+const _orderNew = 'new';
+const _orderAwaiting = 'awaiting_delivery';
+
+/// Đợt Nấu bánh → "Bắt đầu giao": mọi đơn Mới của đợt chuyển Chờ giao.
+bool promotesNewOrders(BatchStatus from, BatchStatus to) => from == BatchStatus.cooking && to == BatchStatus.delivering;
+
+/// Lùi đợt Đang giao → Nấu bánh: hỏi thêm "Chuyển X đơn Chờ giao về Mới?" (mặc định có).
+bool offersDemoteAwaiting(BatchStatus from, BatchStatus to) =>
+    from == BatchStatus.delivering && to == BatchStatus.cooking;
+
+/// Trạng thái đơn khi GÁN vào đợt đang ở [batchStatus] (tạo mới trong đợt / gom / chọn đợt
+/// trong form): đợt Đang giao + đơn Mới → Chờ giao; còn lại giữ nguyên.
+String statusWhenAssigned(String orderStatus, BatchStatus batchStatus) =>
+    batchStatus == BatchStatus.delivering && orderStatus == _orderNew ? _orderAwaiting : orderStatus;
+
+/// Trạng thái đơn khi BỎ khỏi đợt: Chờ giao → Mới; còn lại giữ nguyên.
+String statusWhenRemoved(String orderStatus) => orderStatus == _orderAwaiting ? _orderNew : orderStatus;
+
+/// Trạng thái đơn khi ĐỔI đợt (trong form đơn): rời đợt cũ (nếu có) rồi gán vào đợt mới (nếu có).
+/// [newBatchStatus] null = bỏ khỏi đợt / không gán.
+String statusWhenBatchChanged(String orderStatus, {required bool hadBatch, BatchStatus? newBatchStatus}) {
+  final left = hadBatch ? statusWhenRemoved(orderStatus) : orderStatus;
+  return newBatchStatus == null ? left : statusWhenAssigned(left, newBatchStatus);
+}
+
+/// Đơn hợp lệ chưa giao (Mới / Chờ giao) – cảnh báo khi đợt chuyển "Hoàn thành".
+bool isUndeliveredValid(String orderStatus) => orderStatus == _orderNew || orderStatus == _orderAwaiting;
+
+/// "DH-1, DH-2, DH-3, DH-4, DH-5 và 3 đơn khác" (tối đa [max] mã).
+String listCodesShort(List<String> codes, {int max = 5}) {
+  if (codes.length <= max) return codes.join(', ');
+  return '${codes.take(max).join(', ')} và ${codes.length - max} đơn khác';
+}
+
+// ---------------------------------------------------------------------------
 // Khách có nhiều đơn (bước 3.3b) – KHÔNG gộp dữ liệu đơn, chỉ gợi ý và nhóm khi hiển thị.
 // ---------------------------------------------------------------------------
 

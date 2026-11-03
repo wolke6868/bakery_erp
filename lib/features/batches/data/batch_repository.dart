@@ -126,17 +126,27 @@ class BatchRepository {
     [cleanName(name), _date(expectedDate), _nullIfEmpty(note), id],
   );
 
-  /// Đổi trạng thái đợt (1 transaction). Lùi Nấu bánh → Lên đơn thì mọi đơn của đợt
-  /// thành đơn chính ([clearsLateFlags]); các bước khác giữ nguyên nhãn.
-  Future<void> setStatus(String id, BatchStatus status) => _database.writeTransaction((tx) async {
-    final row = await tx.getOptional('SELECT status FROM batches WHERE id = ?', [id]);
-    if (row == null) throw StateError('Đợt này không còn (có thể đã bị xóa ở máy khác).');
-    final from = BatchStatus.fromCode(row['status'] as String?);
-    await tx.execute('UPDATE batches SET status = ? WHERE id = ?', [status.code, id]);
-    if (clearsLateFlags(from, status)) {
-      await tx.execute('UPDATE orders SET is_late_addition = 0 WHERE batch_id = ? AND is_late_addition = 1', [id]);
-    }
-  });
+  /// Đổi trạng thái đợt (1 transaction). Đi kèm (bước 3.3 / 3.6b):
+  /// - lùi Nấu bánh → Lên đơn: mọi đơn của đợt thành đơn chính ([clearsLateFlags]);
+  /// - Nấu bánh → Đang giao: mọi đơn MỚI của đợt chuyển Chờ giao ([promotesNewOrders]);
+  /// - lùi Đang giao → Nấu bánh: nếu [demoteAwaiting] (mặc định có) thì đơn Chờ giao về Mới
+  ///   ([offersDemoteAwaiting]). Đơn Treo / Hủy / Đã giao luôn giữ nguyên.
+  Future<void> setStatus(String id, BatchStatus status, {bool demoteAwaiting = true}) =>
+      _database.writeTransaction((tx) async {
+        final row = await tx.getOptional('SELECT status FROM batches WHERE id = ?', [id]);
+        if (row == null) throw StateError('Đợt này không còn (có thể đã bị xóa ở máy khác).');
+        final from = BatchStatus.fromCode(row['status'] as String?);
+        await tx.execute('UPDATE batches SET status = ? WHERE id = ?', [status.code, id]);
+        if (clearsLateFlags(from, status)) {
+          await tx.execute('UPDATE orders SET is_late_addition = 0 WHERE batch_id = ? AND is_late_addition = 1', [id]);
+        }
+        if (promotesNewOrders(from, status)) {
+          await tx.execute("UPDATE orders SET status = 'awaiting_delivery' WHERE batch_id = ? AND status = 'new'", [id]);
+        }
+        if (offersDemoteAwaiting(from, status) && demoteAwaiting) {
+          await tx.execute("UPDATE orders SET status = 'new' WHERE batch_id = ? AND status = 'awaiting_delivery'", [id]);
+        }
+      });
 
   /// Đổi tay 1 đơn thành đơn chính / đơn đặt thêm (menu trong chi tiết đợt).
   Future<void> setLateAddition(String orderId, {required bool late}) =>
@@ -152,19 +162,23 @@ class BatchRepository {
 
   /// Gom nhiều đơn vào đợt (1 transaction). Bỏ qua đơn không gom được (Treo / Hủy /
   /// Đã giao, hoặc đã ở sẵn đợt này). Trả về số đơn đã gán.
+  /// Đợt Đang giao: đơn Mới chuyển Chờ giao ([statusWhenAssigned]).
   /// Đợt Hoàn thành / không còn → [StateError].
   Future<int> assignOrders(String batchId, Iterable<String> orderIds) => _database.writeTransaction((tx) async {
     final batch = await tx.getOptional('SELECT status FROM batches WHERE id = ?', [batchId]);
     if (batch == null) throw StateError('Đợt này không còn (có thể đã bị xóa ở máy khác).');
-    final late = lateAdditionFor(BatchStatus.fromCode(batch['status'] as String?));
+    final batchStatus = BatchStatus.fromCode(batch['status'] as String?);
+    final late = lateAdditionFor(batchStatus);
     var count = 0;
     for (final orderId in orderIds) {
       final o = await tx.getOptional('SELECT status, batch_id FROM orders WHERE id = ?', [orderId]);
       if (o == null || o['batch_id'] == batchId) continue;
-      if (!isAssignableOrderStatus(o['status'] as String? ?? '')) continue;
-      await tx.execute('UPDATE orders SET batch_id = ?, is_late_addition = ? WHERE id = ?', [
+      final status = o['status'] as String? ?? '';
+      if (!isAssignableOrderStatus(status)) continue;
+      await tx.execute('UPDATE orders SET batch_id = ?, is_late_addition = ?, status = ? WHERE id = ?', [
         batchId,
         late ? 1 : 0,
+        statusWhenAssigned(status, batchStatus),
         orderId,
       ]);
       count++;
@@ -172,9 +186,16 @@ class BatchRepository {
     return count;
   });
 
-  /// Bỏ đơn khỏi đợt: đơn vẫn còn, về "Chưa gán đợt", hết là Đơn đặt thêm.
-  Future<void> removeOrder(String orderId) =>
-      _database.execute('UPDATE orders SET batch_id = NULL, is_late_addition = 0 WHERE id = ?', [orderId]);
+  /// Bỏ đơn khỏi đợt: đơn vẫn còn, về "Chưa gán đợt", hết là Đơn đặt thêm;
+  /// đơn Chờ giao về Mới ([statusWhenRemoved]).
+  Future<void> removeOrder(String orderId) => _database.writeTransaction((tx) async {
+    final o = await tx.getOptional('SELECT status FROM orders WHERE id = ?', [orderId]);
+    if (o == null) return;
+    await tx.execute('UPDATE orders SET batch_id = NULL, is_late_addition = 0, status = ? WHERE id = ?', [
+      statusWhenRemoved(o['status'] as String? ?? ''),
+      orderId,
+    ]);
+  });
 
   static String? _date(DateTime? d) => d == null ? null : dateKey(d);
 

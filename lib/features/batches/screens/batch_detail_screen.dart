@@ -39,9 +39,24 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
   Future<void> _changeStatus(BatchWithOrders data, BatchStatus to, {required bool back}) async {
     final batch = data.batch;
     final lateCount = data.orders.where((o) => o.isLateAddition).length;
+    final newCount = data.orders.where((o) => o.status == OrderStatus.newOrder).length;
+    final awaitingCount = data.orders.where((o) => o.status == OrderStatus.awaitingDelivery).length;
+    final undelivered = [
+      for (final o in data.orders)
+        if (isUndeliveredValid(o.status.code)) o.code,
+    ];
+
+    // Lùi Đang giao → Nấu bánh: hỏi thêm có đưa đơn Chờ giao về Mới không (mặc định có).
+    if (back && offersDemoteAwaiting(batch.status, to)) {
+      final demote = await _askDemote(to, awaitingCount);
+      if (demote == null) return;
+      await _repo.setStatus(batch.id, to, demoteAwaiting: demote);
+      return;
+    }
+
     final message = back
         ? 'Dùng khi bấm nhầm. Đợt sẽ lùi về "${to.label}".\n\n'
-              '${clearsLateFlags(batch.status, to) ? (lateCount > 0 ? 'Có $lateCount đơn đặt thêm sẽ chuyển thành đơn chính.' : 'Không có đơn đặt thêm nào.') : 'Nhãn Đơn đặt thêm của các đơn giữ nguyên.'}'
+              '${clearsLateFlags(batch.status, to) ? (lateCount > 0 ? 'Có $lateCount đơn đặt thêm sẽ chuyển thành đơn chính.' : 'Không có đơn đặt thêm nào.') : 'Nhãn Đơn đặt thêm và trạng thái các đơn giữ nguyên.'}'
         : switch (to) {
             BatchStatus.cooking =>
               'Đợt chuyển sang "Nấu bánh".\n\n'
@@ -49,9 +64,13 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
                   'Đơn gán vào sau thời điểm này sẽ được đánh dấu Đơn đặt thêm.',
             BatchStatus.delivering =>
               'Đợt chuyển sang "Đang giao".\n\n'
-                  'Đơn gán vào lúc này vẫn được đánh dấu Đơn đặt thêm.',
+                  '${newCount > 0 ? '$newCount đơn sẽ chuyển sang Chờ giao. ' : ''}'
+                  'Đơn Treo / Hủy / Đã giao giữ nguyên.\n\n'
+                  'Đơn gán vào lúc này sẽ là Chờ giao và được đánh dấu Đơn đặt thêm.',
             BatchStatus.completed =>
-              'Đợt chuyển sang "Hoàn thành" và KHÔNG nhận thêm đơn nữa.\n\n'
+              '${undelivered.isEmpty ? '' : '⚠ Còn ${undelivered.length} đơn chưa Đã giao: ${listCodesShort(undelivered)}.\n'
+                            'Các đơn này KHÔNG tự chuyển Đã giao.\n\n'}'
+                  'Đợt chuyển sang "Hoàn thành" và KHÔNG nhận thêm đơn nữa.\n\n'
                   'Nếu bấm nhầm có thể lùi lại.',
             BatchStatus.collecting => '',
           };
@@ -59,9 +78,46 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
       context,
       title: back ? 'Lùi về "${to.label}"?' : '${nextStepLabel(batch.status)}?',
       message: message,
-      confirmLabel: back ? 'Lùi lại' : nextStepLabel(batch.status)!,
+      confirmLabel: back
+          ? 'Lùi lại'
+          : (to == BatchStatus.completed && undelivered.isNotEmpty ? 'Vẫn hoàn thành' : nextStepLabel(batch.status)!),
     );
     if (ok) await _repo.setStatus(batch.id, to);
+  }
+
+  /// Hộp lùi Đang giao → Nấu bánh, có ô "Chuyển X đơn Chờ giao về Mới" (mặc định chọn).
+  /// Trả về lựa chọn (true / false) hoặc null khi bấm Không.
+  Future<bool?> _askDemote(BatchStatus to, int awaitingCount) {
+    var demote = true;
+    return showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: Text('Lùi về "${to.label}"?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Dùng khi bấm nhầm. Nhãn Đơn đặt thêm giữ nguyên; đơn Đã giao giữ nguyên.'),
+              if (awaitingCount > 0)
+                InkWell(
+                  onTap: () => setState(() => demote = !demote),
+                  child: Row(
+                    children: [
+                      Checkbox(value: demote, onChanged: (v) => setState(() => demote = v ?? true)),
+                      Flexible(child: Text('Chuyển $awaitingCount đơn Chờ giao về Mới')),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Không')),
+            FilledButton(onPressed: () => Navigator.of(context).pop(demote), child: const Text('Lùi lại')),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _gather(Batch batch) async {
@@ -83,7 +139,9 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
     final ok = await showConfirmDialog(
       context,
       title: 'Bỏ đơn khỏi đợt?',
-      message: 'Đơn ${order.code} (${order.customerName ?? ''}) vẫn còn, chỉ chuyển về "Chưa gán đợt".',
+      message:
+          'Đơn ${order.code} (${order.customerName ?? ''}) vẫn còn, chỉ chuyển về "Chưa gán đợt"'
+          '${order.status == OrderStatus.awaitingDelivery ? ' và trạng thái về "Mới"' : ''}.',
       confirmLabel: 'Bỏ khỏi đợt',
     );
     if (ok) await _repo.removeOrder(order.id);

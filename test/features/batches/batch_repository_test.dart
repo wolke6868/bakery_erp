@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:bakery_erp/core/calc/batch_calc.dart';
+import 'package:bakery_erp/core/calc/order_status_flow.dart';
 import 'package:bakery_erp/core/data/app_schema.dart';
 import 'package:bakery_erp/core/theme/batch_palette.dart';
 import 'package:bakery_erp/features/batches/data/batch_repository.dart';
@@ -262,6 +263,86 @@ void main() {
     // Đơn trong đợt mang màu đợt (nhãn tên đợt).
     final o = await newOrder(batchId: 'old');
     expect((await order(o)).batchColor, batchColorAt(old.effectiveColor));
+  });
+
+  group('trạng thái đơn đi theo trạng thái đợt (3.6b)', () {
+    Future<OrderStatus> st(String id) async => (await order(id)).status;
+
+    test('Bắt đầu giao: đơn Mới → Chờ giao; Treo / Hủy / Đã giao giữ nguyên', () async {
+      final b = await batches.insert(storeId: 's1', name: 'Đợt');
+      final fresh = await newOrder(batchId: b);
+      final held = await newOrder(batchId: b);
+      final cancelled = await newOrder(batchId: b);
+      final delivered = await newOrder(batchId: b);
+      await orders.changeStatus(held, OrderAction.hold);
+      await orders.changeStatus(cancelled, OrderAction.cancel);
+      await orders.changeStatus(delivered, OrderAction.toAwaiting);
+      await orders.changeStatus(delivered, OrderAction.deliver);
+      final outside = await newOrder(); // không thuộc đợt
+
+      await batches.setStatus(b, BatchStatus.cooking);
+      expect(await st(fresh), OrderStatus.newOrder); // chưa tới giai đoạn giao
+      await batches.setStatus(b, BatchStatus.delivering);
+      expect(await st(fresh), OrderStatus.awaitingDelivery);
+      expect(await st(held), OrderStatus.onHold);
+      expect(await st(cancelled), OrderStatus.cancelled);
+      expect(await st(delivered), OrderStatus.delivered);
+      expect(await st(outside), OrderStatus.newOrder);
+    });
+
+    test('lùi Đang giao → Nấu bánh: mặc định Chờ giao về Mới; chọn "không" thì giữ; Đã giao giữ nguyên', () async {
+      final b = await batches.insert(storeId: 's1', name: 'Đợt');
+      final a = await newOrder(batchId: b);
+      final d = await newOrder(batchId: b);
+      await batches.setStatus(b, BatchStatus.cooking);
+      await batches.setStatus(b, BatchStatus.delivering);
+      await orders.changeStatus(d, OrderAction.deliver);
+
+      await batches.setStatus(b, BatchStatus.cooking, demoteAwaiting: false);
+      expect(await st(a), OrderStatus.awaitingDelivery);
+      await batches.setStatus(b, BatchStatus.delivering);
+      await batches.setStatus(b, BatchStatus.cooking);
+      expect(await st(a), OrderStatus.newOrder);
+      expect(await st(d), OrderStatus.delivered);
+    });
+
+    test('tạo mới / gom vào đợt Đang giao → Chờ giao (cờ đặt thêm theo quy tắc cũ)', () async {
+      final b = await batches.insert(storeId: 's1', name: 'Đợt');
+      await batches.setStatus(b, BatchStatus.cooking);
+      await batches.setStatus(b, BatchStatus.delivering);
+      final created = await newOrder(batchId: b);
+      expect((await st(created), (await order(created)).isLateAddition), (OrderStatus.awaitingDelivery, true));
+
+      final loose = await newOrder();
+      await batches.assignOrders(b, [loose]);
+      expect((await st(loose), (await order(loose)).isLateAddition), (OrderStatus.awaitingDelivery, true));
+    });
+
+    test('bỏ đơn Chờ giao ra khỏi đợt → về Mới; đổi sang đợt đang nấu trong form → về Mới', () async {
+      final b = await batches.insert(storeId: 's1', name: 'Đợt giao');
+      await batches.setStatus(b, BatchStatus.cooking);
+      await batches.setStatus(b, BatchStatus.delivering);
+      final cooking = await batches.insert(storeId: 's1', name: 'Đợt nấu');
+      await batches.setStatus(cooking, BatchStatus.cooking);
+
+      final x = await newOrder(batchId: b);
+      await batches.removeOrder(x);
+      expect(((await order(x)).batchId, await st(x)), (null, OrderStatus.newOrder));
+
+      final y = await newOrder(batchId: b);
+      final draft = (await orders.loadDraft(y))!..batchId = cooking;
+      await orders.save(draft, storeId: 's1', userId: 'u1', userName: 'Thảo');
+      expect(((await order(y)).batchId, await st(y)), (cooking, OrderStatus.newOrder));
+    });
+
+    test('sửa đơn KHÔNG đổi đợt trong đợt đã Hoàn thành: vẫn lưu được, không đổi trạng thái', () async {
+      final b = await batches.insert(storeId: 's1', name: 'Đợt');
+      final o = await newOrder(batchId: b);
+      await batches.setStatus(b, BatchStatus.completed);
+      final draft = (await orders.loadDraft(o))!..note = 'gọi trước';
+      await orders.save(draft, storeId: 's1', userId: 'u1', userName: 'Thảo');
+      expect(((await order(o)).note, await st(o)), ('gọi trước', OrderStatus.newOrder));
+    });
   });
 
   test('đổi tay: đơn chính ↔ đơn đặt thêm', () async {
