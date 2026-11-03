@@ -236,6 +236,8 @@ stateDiagram-v2
 - Trả dư vẫn có thể xảy ra (2 máy offline cùng thu, hoặc sửa đơn làm tổng giảm) → app hiện cảnh báo đỏ, người dùng hoàn tiền ngoài app rồi sửa lại lần trả.
 - **Còn phải thu** của đơn = tổng − đã trả, nhưng = 0 với đơn Treo / Hủy và khi trả dư. "Đã thu" thì tính mọi đơn (tiền thật đã nhận).
 - Bộ tính: `lib/core/calc/order_calc.dart` (`paymentStatusOf`, `depositAmount` – cọc theo %, làm tròn lên 1.000 đ, `maxPayment`, `validatePaymentAmount`).
+- **Thu đủ tất cả** (chế độ giao bánh, 1 khách nhiều đơn): tạo 1 lần trả cho MỖI đơn còn nợ, đúng số còn lại, trong 1 transaction; bỏ qua đơn Treo / Hủy / đã đủ; ghi chú "Thu đủ khi giao".
+- **Hiển thị**: trong chi tiết Đợt, nền cả dòng đơn / thẻ giao theo trạng thái thanh toán (Chưa trả xám nhạt · Đã cọc vàng nhạt · Đã trả đủ xanh lá nhạt · Trả dư đỏ nhạt); tab Đơn hàng giữ màu theo Đợt.
 
 ### 4.15 Nguyên liệu chính – ghim (migration 0007)
 - `ingredients.is_pinned` (mặc định `false`): chỉ có ý nghĩa với Nguyên liệu / Vật tư (app để `false` cho Bán thành phẩm).
@@ -245,3 +247,9 @@ stateDiagram-v2
 - `batches.color_index`: số thứ tự màu trong bảng màu pastel của app (`lib/core/theme/batch_palette.dart`), null được.
 - Người dùng KHÔNG chọn màu. Tạo đợt mới: app chọn ngẫu nhiên 1 màu chưa được dùng bởi các Đợt chưa Hoàn thành; hết màu trống thì ngẫu nhiên trong các màu ít dùng nhất.
 - Đợt cũ `color_index` null: app hiện màu suy ra ổn định từ `id` (không ghi vào database, kể cả khi sửa Đợt).
+
+### 4.17 Chế độ giao bánh (bước 3.6d – không đổi cấu trúc database)
+- Khi Đợt **Đang giao**, chi tiết Đợt chuyển sang bố cục giao bánh; Đợt **Hoàn thành** dùng cùng bố cục ở chế độ chỉ xem (vẫn thu tiền được).
+- **Thẻ giao** = các đơn hợp lệ của 1 khách cùng hình thức nhận (gom khi hiển thị, KHÔNG gộp dữ liệu đơn). Tiến độ "Đã giao X/Y đơn · Đã thu A / B đ" chỉ tính đơn hợp lệ.
+- **Đã giao** cả thẻ: mọi đơn **Chờ giao** của thẻ → Đã giao, ghi cùng `delivered_at`, trong 1 transaction (đơn ở trạng thái khác bỏ qua). **Hoàn tác giao** cả thẻ: các đơn Đã giao → Chờ giao, xóa `delivered_at`, 1 transaction. Đều đi qua bảng chuyển trạng thái ở 4.13.
+- Còn nợ khi bấm Đã giao → app hỏi trước (ghi nhận thanh toán / vẫn giao); KHÔNG tự ghi tiền.

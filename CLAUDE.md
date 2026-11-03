@@ -178,7 +178,7 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
 - Đơn thêm vào khi Đợt đã từ "Nấu bánh" trở đi được tự gắn cờ "Đơn đặt thêm" (hiển thị màu cam).
 - Bớt đơn: chuyển Treo/Hủy, không xóa cứng.
 - Lượt nấu: mỗi Đợt có nhiều lượt nấu, mỗi lượt ghi số lượng từng loại bánh. Bảng "Còn thiếu" = tổng đặt − tổng đã nấu, theo loại bánh.
-- Khi Đợt chuyển "Đang giao": hiện danh sách đơn cần giao, có nhãn Giao tận nơi / Khách tới lấy.
+- Khi Đợt chuyển "Đang giao": chi tiết Đợt chuyển sang CHẾ ĐỘ GIAO BÁNH (thẻ giao theo khách, 2 tab Giao tận nơi / Khách tới lấy, Thu tiền / Đã giao ngay trên thẻ – xem quy ước "CHI TIẾT ĐỢT – CHẾ ĐỘ GIAO BÁNH", bước 3.6d).
 - ĐỢT LÀ TRUNG TÂM (bánh tét gom đơn theo Đợt, nấu 2–3 ngày/đợt): danh sách đơn mặc định nhóm theo Đợt.
 - QUYẾT ĐỊNH ĐÃ CHỐT – ĐỢT BÁNH (bước 3.3):
   - Đợt CHỈ có: tên, trạng thái, ngày giao dự kiến (không bắt buộc), ghi chú. Không thêm trường khác. Giữ tên gọi "Đơn đặt thêm".
@@ -228,8 +228,8 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
    - 3.3 Đợt bánh cơ bản ✅ XONG. 3.3b Khách có nhiều đơn ✅ XONG. 3.3c Tạo đơn ngay trong Đợt ✅ XONG. 3.3d Gọn bảng + Nguyên liệu chính (ghim) ✅ XONG (đã chạy 0007).
    - 3.4 Danh sách đơn (mặc định nhóm theo Đợt + nhóm "Chưa gán đợt") + màu đợt ✅ XONG (đã chạy 0008).
    - 3.5 Thanh toán ✅ XONG (đã chạy 0009).
-   - 3.6 Trạng thái đơn (Treo / Hủy / Đã giao, xóa đơn) ✅ XONG (đã chạy 0010). 3.6b Trạng thái đơn đi theo đợt ✅ XONG. 3.6c Sửa trang trắng chi tiết đợt + lọc nhanh + màu dòng theo thanh toán + bỏ mã đơn trên dòng ✅ XONG. 3.6d Chế độ giao bánh ← xong phần code, chờ test.
-   - ← ĐANG LÀM 3.7: test tổng Giai đoạn 3 trên điện thoại (Đơn hàng + Đợt bánh + Thanh toán + Trạng thái đơn, offline, nhiều máy).
+   - 3.6 Trạng thái đơn (Treo / Hủy / Đã giao, xóa đơn) ✅ XONG (đã chạy 0010). 3.6b Trạng thái đơn đi theo đợt ✅ XONG. 3.6c Sửa trang trắng chi tiết đợt + lọc nhanh + màu dòng theo thanh toán + bỏ mã đơn trên dòng ✅ XONG. 3.6d Chế độ giao bánh ✅ XONG.
+   - ← ĐANG LÀM 3.7: test tổng Giai đoạn 3 trên điện thoại (Đơn hàng + Đợt bánh + Thanh toán + Trạng thái đơn + Chế độ giao bánh, offline, nhiều máy).
 4. Lượt nấu + bảng "Còn thiếu" + giao bánh
 5. Đi chợ + lời lỗ
 6. Báo cáo + chia sẻ Zalo
