@@ -21,10 +21,11 @@ Future<bool?> showPaymentForm(
   required Order order,
   required AuthRepository auth,
   Payment? payment,
+  bool prefillFull = false,
 }) => Navigator.of(context).push<bool>(
   MaterialPageRoute(
     fullscreenDialog: true,
-    builder: (_) => PaymentFormScreen(order: order, auth: auth, payment: payment),
+    builder: (_) => PaymentFormScreen(order: order, auth: auth, payment: payment, prefillFull: prefillFull),
   ),
 );
 
@@ -32,11 +33,14 @@ Future<bool?> showPaymentForm(
 /// (mặc định Tiền mặt), ngày giờ (mặc định bây giờ), ghi chú. Chặn số tiền ≤ 0 hoặc vượt số còn
 /// lại (khi sửa: số còn lại + chính số tiền đang sửa).
 class PaymentFormScreen extends StatefulWidget {
-  const PaymentFormScreen({super.key, required this.order, required this.auth, this.payment});
+  const PaymentFormScreen({super.key, required this.order, required this.auth, this.payment, this.prefillFull = false});
 
   final Order order;
   final AuthRepository auth;
   final Payment? payment;
+
+  /// Tự điền số tiền "Trả đủ" (ví dụ mở từ hộp "Còn X đ chưa thu" khi giao).
+  final bool prefillFull;
 
   @override
   State<PaymentFormScreen> createState() => _PaymentFormScreenState();
@@ -48,6 +52,7 @@ class _PaymentFormScreenState extends State<PaymentFormScreen> {
   final _formKey = GlobalKey<FormState>();
   final _amount = TextEditingController();
   final _note = TextEditingController();
+
   /// Hình thức: mặc định Tiền mặt (đã chọn sẵn), đổi sang Chuyển khoản khi cần.
   PaymentMethod _method = PaymentMethod.cash;
   late DateTime _date; // ngày theo giờ Việt Nam
@@ -58,11 +63,8 @@ class _PaymentFormScreenState extends State<PaymentFormScreen> {
   bool get _isEdit => widget.payment != null;
 
   /// Tối đa được ghi cho lần trả này.
-  int get _max => maxPayment(
-    total: widget.order.total,
-    paid: widget.order.paidAmount,
-    editingAmount: widget.payment?.amount ?? 0,
-  );
+  int get _max =>
+      maxPayment(total: widget.order.total, paid: widget.order.paidAmount, editingAmount: widget.payment?.amount ?? 0);
 
   @override
   void initState() {
@@ -75,6 +77,8 @@ class _PaymentFormScreenState extends State<PaymentFormScreen> {
       _amount.text = formatVnNumber(p.amount, maxDecimals: 0);
       _note.text = p.note ?? '';
       _method = p.method;
+    } else if (widget.prefillFull && _max > 0) {
+      _amount.text = formatVnNumber(_max, maxDecimals: 0);
     }
   }
 
@@ -199,11 +203,7 @@ class _PaymentFormScreenState extends State<PaymentFormScreen> {
               if (m != PaymentMethod.values.first) const SizedBox(width: 8),
               Expanded(
                 child: m == _method
-                    ? FilledButton.icon(
-                        onPressed: () {},
-                        icon: Icon(paymentMethodIcon(m)),
-                        label: Text(m.label),
-                      )
+                    ? FilledButton.icon(onPressed: () {}, icon: Icon(paymentMethodIcon(m)), label: Text(m.label))
                     : OutlinedButton.icon(
                         onPressed: () => setState(() => _method = m),
                         icon: Icon(paymentMethodIcon(m)),

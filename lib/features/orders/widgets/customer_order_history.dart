@@ -36,7 +36,8 @@ class _CustomerOrderHistoryState extends State<CustomerOrderHistory> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              '${t.count} đơn · ${t.items} bánh · ${formatVnd(t.amount)}',
+              '${t.count} đơn · ${t.items} bánh · ${formatVnd(t.amount)}'
+              '${t.invalidCount > 0 ? ' (${t.invalidCount} đơn Treo / Hủy không tính)' : ''}',
               style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 2),

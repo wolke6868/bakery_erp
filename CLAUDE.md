@@ -65,7 +65,7 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
 - Ghi dữ liệu: chỉ qua appDb (PowerSync) → chạy offline, tự đồng bộ; id tạo bằng newId(); is_active lưu 0/1; KHÔNG tự set created_at/updated_at (server lo). Helper chung: lib/core/data/catalog_ops.dart (newId, setActiveRow, deleteById).
 - CÔNG THỨC (bánh, bán thành phẩm, sau này topping): dùng RecipeSection (lib/features/products/widgets/recipe_section.dart) + một RecipeEditor riêng (ProductRecipeEditor, SemiRecipeEditor…) mô tả bảng dữ liệu, loại nguyên liệu được chọn, "cho 1 …", cách Thử tính. Bảng chọn nguyên liệu nhóm theo loại (showPickerSheet groupOf). Nhãn loại: KindChip.
 - BỘ TÍNH TIỀN ĐƠN: lib/core/calc/order_calc.dart (lineTotal, orderTotal, toppingAmountPerItem; thanh toán: totalPaid, amountRemaining, paymentStatusOf, depositAmount, maxPayment, validatePaymentAmount) – MỌI chỗ tính tiền dòng / tổng đơn / thanh toán (form, danh sách, chi tiết, doanh thu, lời lỗ sau này) PHẢI dùng bộ này. Test: test/core/calc/order_calc_test.dart.
-- THANH TOÁN TRONG DỮ LIỆU ĐƠN: Order.paidAmount (truy vấn con SUM(payments) trong OrderRepository, watchedTables có 'payments'), Order.paymentStatus, Order.remaining (âm nếu trả dư), Order.amountDue (còn PHẢI THU: đơn Hủy và tiền trả dư = 0). Nhãn: PaymentChip (lib/features/orders/widgets/payment_chip.dart – đỏ nhạt Chưa trả / vàng nhạt Đã cọc / xanh lá nhạt Đã trả đủ / đỏ Trả dư). Ghi / sửa / xóa lần trả: PaymentRepository + PaymentFormScreen; mục "Thanh toán" trong chi tiết đơn: PaymentSection. Thời điểm trả lưu UTC (paid_at), hiển thị giờ Việt Nam (vnToUtc / parseTimestamp / formatVnDateTime trong vn_date.dart).
+- THANH TOÁN TRONG DỮ LIỆU ĐƠN: Order.paidAmount (truy vấn con SUM(payments) trong OrderRepository, watchedTables có 'payments'), Order.paymentStatus, Order.remaining (âm nếu trả dư), Order.amountDue (còn PHẢI THU: đơn Treo / Hủy và tiền trả dư = 0). Nhãn: PaymentChip (lib/features/orders/widgets/payment_chip.dart – đỏ nhạt Chưa trả / vàng nhạt Đã cọc / xanh lá nhạt Đã trả đủ / đỏ Trả dư). Ghi / sửa / xóa lần trả: PaymentRepository + PaymentFormScreen; mục "Thanh toán" trong chi tiết đơn: PaymentSection. Thời điểm trả lưu UTC (paid_at), hiển thị giờ Việt Nam (vnToUtc / parseTimestamp / formatVnDateTime trong vn_date.dart).
 - BẢNG SỐ LIỆU (Thử tính, Đợt bánh, Đi chợ, Lời/lỗ, Báo cáo): dùng StripedTable (lib/core/widgets/striped_table.dart) – kẻ hàng ngang, tiêu đề đậm, dòng sọc 2 màu, cột số căn phải, tên dài xuống dòng. Không tràn ở 390px chữ 130% (test: test/core/widgets/striped_table_test.dart). RequirementsView (Thử tính Bánh / Topping / Bán thành phẩm, Nguyên liệu dự kiến) luôn dùng bảng này.
 - BẢNG TỔNG NGUYÊN LIỆU (RequirementsView, bước 3.3d): 1 bảng sọc duy nhất – Nguyên liệu trước, Vật tư nối tiếp trong CÙNG bảng (dòng phân cách mảnh "Vật tư"); bán thành phẩm = mục "Cần chuẩn bị (bán thành phẩm)" THU GỌN mặc định bên dưới; cảnh báo thiếu dữ liệu ở trên.
 - QUY TẮC SẮP XẾP DÙNG CHUNG cho mọi bảng tổng nguyên liệu (Đợt, Thử tính, sau này Đi chợ / Báo cáo): sortPinnedThenName (lib/core/widgets/striped_table.dart) – nguyên liệu GHIM (ingredients.is_pinned, "📌 Nguyên liệu chính", migration 0007, chỉ cho Nguyên liệu / Vật tư) đứng ĐẦU và IN ĐẬM cả dòng (StripedTable.boldRows); còn lại theo tên tiếng Việt. Không tự sắp lại ở màn khác.
@@ -127,6 +127,18 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
   - Lưu đơn: order + dòng + topping trong 1 transaction; ảnh chụp tên + giá; bắt buộc có khách và ≥ 1 dòng; lưu created_by + created_by_name.
   - Sửa đơn khi trạng thái Mới / Chờ giao / Treo; Đã giao / Hủy chỉ xem. Dòng cũ giữ giá đã lưu, dòng mới lấy giá hiện tại; bánh / topping đã ngừng vẫn hiện trong dòng cũ.
   - Tiền thanh toán không được vượt tổng đơn (bước 3.5 – xem 4.4).
+- QUYẾT ĐỊNH ĐÃ CHỐT – TRẠNG THÁI ĐƠN (bước 3.6, migration 0010: orders.delivered_at, orders.status_note):
+  - Bảng chuyển trạng thái (hàm thuần lib/core/calc/order_status_flow.dart – allowedActions / canApply / applyAction; test test/core/calc/order_status_flow_test.dart). Giao diện CHỈ hiện nút hợp lệ; OrderRepository.changeStatus kiểm tra lại trong transaction (trạng thái có thể vừa đổi ở máy khác). Mỗi nút có xác nhận:
+    - Mới → Chờ giao / Treo / Hủy
+    - Chờ giao → Đã giao / Treo / Hủy / Về Mới
+    - Đã giao → Hoàn tác (về Chờ giao, xóa delivered_at)
+    - Treo → Mở lại (về Mới) / Hủy
+    - Đã hủy → Khôi phục (về Mới)
+  - "Đã giao": ghi delivered_at (mặc định bây giờ, sửa được ngày giờ trong hộp xác nhận). Còn tiền chưa thu → hộp "Còn X đ chưa thu": "Ghi nhận thanh toán" (mở màn thanh toán, tự điền Trả đủ; lưu xong mới hỏi giao) / "Vẫn giao".
+  - Treo / Hủy: hộp xác nhận có ô lý do (không bắt buộc) → status_note; hiện lý do ở chi tiết đơn và (rút gọn) ở dòng đơn. Mọi trạng thái khác xóa status_note. Dòng đơn Đã giao hiện ngày giao.
+  - Đơn Treo / Hủy KHÔNG tính vào mọi tổng (số bánh, tiền, còn phải thu – OrderTotals đếm riêng invalidCount, ghi rõ "N đơn Treo / Hủy không tính vào tổng"); "Đã thu" vẫn tính mọi đơn (tiền thật đã nhận). Trong đợt vẫn giữ gán đợt, hiện mờ ở cuối. Đổi trạng thái KHÔNG đổi cờ Đơn đặt thêm, không đổi gán đợt.
+  - Sửa đơn: Mới / Chờ giao / Treo; Đã giao / Đã hủy chỉ xem.
+  - Xóa đơn (mọi trạng thái): CHỈ khi chưa có lần trả nào (kiểm tra lại trong transaction); có thanh toán → ẩn Xóa, ghi "Đơn đã có thanh toán – hãy Hủy thay vì xóa". Xóa kèm dòng bánh + topping trong 1 transaction.
 
 ### 4.4 Thanh toán
 - Lưu từng lần trả: ngày giờ, số tiền, hình thức (tiền mặt / chuyển khoản), ghi chú, NGƯỜI THU (payments.created_by + created_by_name, migration 0009).
@@ -194,7 +206,7 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
    - 3.3 Đợt bánh cơ bản ✅ XONG. 3.3b Khách có nhiều đơn ✅ XONG. 3.3c Tạo đơn ngay trong Đợt ✅ XONG. 3.3d Gọn bảng + Nguyên liệu chính (ghim) ✅ XONG (đã chạy 0007).
    - 3.4 Danh sách đơn (mặc định nhóm theo Đợt + nhóm "Chưa gán đợt") + màu đợt ✅ XONG (đã chạy 0008).
    - 3.5 Thanh toán ✅ XONG (đã chạy 0009).
-   - 3.6 Trạng thái đơn (Treo / Hủy) + test tổng Giai đoạn 3.
+   - 3.6 Trạng thái đơn (Treo / Hủy / Đã giao, xóa đơn) ← xong phần code, chờ test (cần chạy 0010). Sau đó: test tổng Giai đoạn 3.
 4. Lượt nấu + bảng "Còn thiếu" + giao bánh
 5. Đi chợ + lời lỗ
 6. Báo cáo + chia sẻ Zalo

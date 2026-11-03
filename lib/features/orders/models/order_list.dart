@@ -70,33 +70,46 @@ int compareOrdersByDue(Order a, Order b) {
 
 /// Tóm tắt "12 đơn · 85 bánh · 10.250.000 đ".
 class OrderTotals {
-  const OrderTotals(this.count, this.items, this.amount, [this.paid = 0, this.due = 0]);
+  const OrderTotals(this.count, this.items, this.amount, [this.paid = 0, this.due = 0, this.invalidCount = 0]);
 
+  /// Đơn Treo / Hủy (không hợp lệ) KHÔNG tính vào số bánh, tiền, còn phải thu – chỉ đếm riêng.
+  /// "Đã thu" tính mọi đơn (tiền thật đã nhận, kể cả đơn Treo / Hủy chưa hoàn).
   factory OrderTotals.of(Iterable<Order> orders) {
     var count = 0;
     var items = 0;
     var amount = 0;
     var paid = 0;
     var due = 0;
+    var invalid = 0;
     for (final o in orders) {
       count++;
+      paid += o.paidAmount;
+      if (!o.status.isValid) {
+        invalid++;
+        continue;
+      }
       items += o.itemCount;
       amount += o.total;
-      paid += o.paidAmount;
       due += o.amountDue;
     }
-    return OrderTotals(count, items, amount, paid, due);
+    return OrderTotals(count, items, amount, paid, due, invalid);
   }
 
+  /// Số đơn (kể cả Treo / Hủy).
   final int count;
+
+  /// Số bánh / tổng tiền của đơn hợp lệ.
   final int items;
   final int amount;
 
   /// Đã thu (Σ đã trả).
   final int paid;
 
-  /// Còn phải thu (Σ Order.amountDue: đơn Hủy và tiền trả dư không tính).
+  /// Còn phải thu (Σ Order.amountDue: đơn Treo / Hủy và tiền trả dư không tính).
   final int due;
+
+  /// Số đơn Treo / Hủy (không tính vào tổng).
+  final int invalidCount;
 }
 
 /// Bộ lọc thanh toán (hàng chip thứ hai; kết hợp với lọc trạng thái + tìm).

@@ -1,6 +1,7 @@
 import 'package:powersync/powersync.dart' show PowerSyncDatabase;
 
 import '../../../core/calc/batch_calc.dart';
+import '../../../core/calc/order_status_flow.dart';
 import '../../../core/data/app_database.dart';
 import '../../../core/data/catalog_ops.dart';
 import '../../../core/utils/vn_date.dart';
@@ -57,10 +58,7 @@ class OrderRepository {
 
   Future<List<Order>> loadByCustomer(String customerId) async {
     final rows = await _database.getAll('$_orderSql WHERE o.customer_id = ?', [customerId]);
-    final items = await _loadItems(
-      'WHERE oi.order_id IN (SELECT id FROM orders WHERE customer_id = ?)',
-      [customerId],
-    );
+    final items = await _loadItems('WHERE oi.order_id IN (SELECT id FROM orders WHERE customer_id = ?)', [customerId]);
     return [for (final o in rows) Order.fromRow(o, items[o['id']] ?? const [])]..sort(_newestFirst);
   }
 
@@ -311,6 +309,49 @@ class OrderRepository {
       }
     }
   }
+
+  /// Đổi trạng thái đơn bằng 1 nút (bảng chuyển trạng thái: lib/core/calc/order_status_flow.dart),
+  /// trong 1 transaction: kiểm tra lại trạng thái hiện tại (có thể đã đổi ở máy khác), ghi
+  /// status + delivered_at + status_note. KHÔNG đổi cờ "Đơn đặt thêm", không đổi gán đợt.
+  Future<void> changeStatus(
+    String orderId,
+    OrderAction action, {
+    DateTime? deliveredAtUtc,
+    String? note,
+    DateTime? now,
+  }) => _database.writeTransaction((tx) async {
+    final row = await tx.getOptional('SELECT status FROM orders WHERE id = ?', [orderId]);
+    if (row == null) throw StateError('Đơn này không còn (có thể đã bị xóa ở máy khác).');
+    final current = row['status'] as String? ?? '';
+    if (!canApply(current, action)) {
+      throw StateError(
+        'Đơn đang ở trạng thái "${OrderStatus.fromCode(current).label}" (có thể vừa đổi ở máy khác) '
+        '– không "${action.label}" được.',
+      );
+    }
+    final change = applyAction(action, now: now ?? DateTime.now().toUtc(), deliveredAtUtc: deliveredAtUtc, note: note);
+    await tx.execute('UPDATE orders SET status = ?, delivered_at = ?, status_note = ? WHERE id = ?', [
+      change.status,
+      change.deliveredAt?.toIso8601String(),
+      change.statusNote,
+      orderId,
+    ]);
+  });
+
+  /// Xóa đơn kèm dòng bánh + topping (1 transaction) – CHỈ khi đơn chưa có lần trả nào
+  /// (kiểm tra lại trong transaction). Có thanh toán → [StateError]: hãy Hủy thay vì xóa.
+  Future<void> delete(String orderId) => _database.writeTransaction((tx) async {
+    final paid = await tx.get('SELECT COUNT(*) AS n FROM payments WHERE order_id = ?', [orderId]);
+    if (((paid['n'] as num?) ?? 0) > 0) {
+      throw StateError('Đơn đã có thanh toán – hãy Hủy thay vì xóa.');
+    }
+    await tx.execute(
+      'DELETE FROM order_item_toppings WHERE order_item_id IN (SELECT id FROM order_items WHERE order_id = ?)',
+      [orderId],
+    );
+    await tx.execute('DELETE FROM order_items WHERE order_id = ?', [orderId]);
+    await tx.execute('DELETE FROM orders WHERE id = ?', [orderId]);
+  });
 
   /// Cờ "Đơn đặt thêm" khi gán đơn vào [batchId] (null = bỏ khỏi đợt → false).
   /// Đợt đã Hoàn thành hoặc không còn → [StateError].

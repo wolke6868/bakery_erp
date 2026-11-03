@@ -182,7 +182,8 @@ void main() {
     });
 
     final hoaAll = buildOrderList(orders, const {}, filter: OrderFilter.all, query: 'hoa');
-    expect((hoaAll.totals.count, hoaAll.totals.items), (2, 5));
+    // 2 đơn: 1 Đã giao (3 bánh) + 1 Hủy (không tính vào số bánh / tiền).
+    expect((hoaAll.totals.count, hoaAll.totals.items, hoaAll.totals.invalidCount), (2, 3, 1));
     expect(hoaAll.filterCounts[OrderFilter.active], 0);
 
     final onHold = buildOrderList(orders, const {}, filter: OrderFilter.onHold);

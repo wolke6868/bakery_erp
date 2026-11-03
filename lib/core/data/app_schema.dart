@@ -106,6 +106,8 @@ const appSchema = Schema([
     Column.text('shipper_name'),
     Column.text('due_date'), // yyyy-MM-dd
     Column.text('due_time'), // HH:mm giờ Việt Nam (migration 0006)
+    Column.text('delivered_at'), // thời điểm giao, UTC (migration 0010)
+    Column.text('status_note'), // lý do Treo / Hủy (migration 0010)
     Column.text('note'),
     Column.integer('is_late_addition'),
     Column.text('created_by'),

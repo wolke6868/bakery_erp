@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/calc/order_calc.dart';
+import '../../../core/utils/vn_date.dart';
 import '../../../core/utils/vn_number.dart';
 import '../../batches/widgets/batch_chips.dart';
 import '../models/order.dart';
@@ -38,7 +39,9 @@ class OrderListTile extends StatelessWidget {
         // Đơn đặt thêm: vạch cam dọc bên trái (nền vẫn theo màu đợt) + nhãn cam.
         child: Container(
           decoration: order.isLateAddition
-              ? BoxDecoration(border: Border(left: BorderSide(color: lateAdditionColor, width: 5)))
+              ? BoxDecoration(
+                  border: Border(left: BorderSide(color: lateAdditionColor, width: 5)),
+                )
               : null,
           padding: EdgeInsets.fromLTRB(order.isLateAddition ? 9 : 12, 12, 12, 12),
           child: Column(
@@ -99,6 +102,26 @@ class OrderListTile extends StatelessWidget {
                     ),
                 ],
               ),
+              // Đã giao: ngày giao; Treo / Hủy: lý do (rút gọn 1 dòng) nếu có.
+              if (order.status == OrderStatus.delivered && order.deliveredAt != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'Đã giao: ${formatVnDateTime(order.deliveredAt!)}',
+                    style: TextStyle(color: Colors.green.shade800, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              if ((order.status == OrderStatus.onHold || order.status == OrderStatus.cancelled) &&
+                  (order.statusNote?.isNotEmpty ?? false))
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'Lý do ${order.status == OrderStatus.onHold ? 'treo' : 'hủy'}: ${order.statusNote}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: muted, fontStyle: FontStyle.italic),
+                  ),
+                ),
               const SizedBox(height: 4),
               Text(
                 [

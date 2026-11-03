@@ -179,7 +179,8 @@ class _OrdersTabState extends State<OrdersTab> {
             alignment: Alignment.centerLeft,
             child: Text(
               '${t.count} đơn · ${t.items} bánh · ${formatVnd(t.amount)} · '
-              'Đã thu ${formatVnd(t.paid)} · Còn ${formatVnd(t.due)}',
+              'Đã thu ${formatVnd(t.paid)} · Còn ${formatVnd(t.due)}'
+              '${t.invalidCount > 0 ? ' (${t.invalidCount} đơn Treo / Hủy không tính vào tổng)' : ''}',
               style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
             ),
           ),

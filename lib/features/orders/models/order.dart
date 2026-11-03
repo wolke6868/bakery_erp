@@ -131,6 +131,8 @@ class Order {
     this.batchStatus,
     this.batchColorIndex,
     this.paidAmount = 0,
+    this.deliveredAt,
+    this.statusNote,
     this.isLateAddition = false,
     this.items = const [],
   });
@@ -155,6 +157,8 @@ class Order {
     batchStatus: r['batch_status'] == null ? null : BatchStatus.fromCode(r['batch_status'] as String?),
     batchColorIndex: r['batch_color_index'] as int?,
     paidAmount: (r['paid_amount'] as num?)?.toInt() ?? 0,
+    deliveredAt: parseTimestamp(r['delivered_at'] as String?),
+    statusNote: r['status_note'] as String?,
     isLateAddition: (r['is_late_addition'] as int? ?? 0) != 0,
     items: items,
   );
@@ -207,8 +211,14 @@ class Order {
   /// Còn lại = tổng − đã trả (âm nếu trả dư).
   int get remaining => amountRemaining(total, paidAmount);
 
-  /// Còn PHẢI THU: đơn Hủy → 0 (không thu nữa); trả dư → 0.
-  int get amountDue => status == OrderStatus.cancelled || remaining < 0 ? 0 : remaining;
+  /// Còn PHẢI THU: đơn Treo / Hủy (không hợp lệ) → 0, không tính vào tổng; trả dư → 0.
+  int get amountDue => !status.isValid || remaining < 0 ? 0 : remaining;
+
+  /// Thời điểm giao (UTC) – ghi khi chuyển "Đã giao" (migration 0010).
+  final DateTime? deliveredAt;
+
+  /// Lý do Treo / Hủy (không bắt buộc – migration 0010).
+  final String? statusNote;
 
   /// Tổng số bánh của đơn.
   int get itemCount => items.fold(0, (sum, i) => sum + i.quantity);
