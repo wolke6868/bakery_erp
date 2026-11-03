@@ -69,11 +69,56 @@ class PaymentRepository {
       return id;
     }
     // Sửa: KHÔNG đổi người thu ban đầu.
-    await tx.execute(
-      'UPDATE payments SET amount = ?, paid_at = ?, method = ?, note = ? WHERE id = ?',
-      [amount, paidAt, method.code, cleanNote, paymentId],
-    );
+    await tx.execute('UPDATE payments SET amount = ?, paid_at = ?, method = ?, note = ? WHERE id = ?', [
+      amount,
+      paidAt,
+      method.code,
+      cleanNote,
+      paymentId,
+    ]);
     return paymentId;
+  });
+
+  /// "Thu đủ tất cả" (thẻ giao nhiều đơn, bước 3.6d): tạo 1 lần trả cho MỖI đơn còn nợ, đúng số
+  /// còn lại, trong 1 transaction. Bỏ qua đơn Hủy / Treo (không tính vào tổng) và đơn đã đủ.
+  /// Trả về số lần trả đã tạo.
+  Future<int> payAllRemaining(
+    Iterable<String> orderIds, {
+    required PaymentMethod method,
+    required DateTime paidAtUtc,
+    required String userId,
+    required String userName,
+  }) => _database.writeTransaction((tx) async {
+    var count = 0;
+    for (final orderId in orderIds) {
+      final order = await tx.getOptional('SELECT store_id, status FROM orders WHERE id = ?', [orderId]);
+      if (order == null) continue;
+      final status = order['status'] as String? ?? '';
+      if (status == OrderStatus.cancelled.code || status == OrderStatus.onHold.code) continue;
+      final total = await _orderTotal(tx.getAll, orderId);
+      final paidRow = await tx.get('SELECT COALESCE(SUM(amount), 0) AS paid FROM payments WHERE order_id = ?', [
+        orderId,
+      ]);
+      final remaining = total - ((paidRow['paid'] as num?)?.toInt() ?? 0);
+      if (remaining <= 0) continue;
+      await tx.execute(
+        'INSERT INTO payments (id, store_id, order_id, amount, paid_at, method, note, created_by, created_by_name) '
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [
+          newId(),
+          order['store_id'],
+          orderId,
+          remaining,
+          paidAtUtc.toUtc().toIso8601String(),
+          method.code,
+          'Thu đủ khi giao',
+          userId,
+          userName,
+        ],
+      );
+      count++;
+    }
+    return count;
   });
 
   Future<void> delete(String paymentId) => _database.execute('DELETE FROM payments WHERE id = ?', [paymentId]);

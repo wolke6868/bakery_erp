@@ -81,7 +81,7 @@ Future<UnpaidDeliveryChoice?> showUnpaidDeliveryDialog(BuildContext context, int
 
 /// Xác nhận "Đã giao" với ngày giờ giao (mặc định bây giờ, sửa được).
 /// Trả về thời điểm giao (UTC), hoặc null khi bấm Không.
-Future<DateTime?> showDeliveredDialog(BuildContext context) {
+Future<DateTime?> showDeliveredDialog(BuildContext context, {String title = 'Đã giao đơn này?'}) {
   final now = vnNow();
   var date = DateTime(now.year, now.month, now.day);
   var time = TimeOfDay(hour: now.hour, minute: now.minute);
@@ -89,7 +89,7 @@ Future<DateTime?> showDeliveredDialog(BuildContext context) {
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) => AlertDialog(
-        title: const Text('Đã giao đơn này?'),
+        title: Text(title),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,

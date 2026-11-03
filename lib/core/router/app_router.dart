@@ -127,7 +127,7 @@ GoRouter createRouter(AuthRepository auth, StoreSession session) {
                   GoRoute(
                     path: ':id',
                     parentNavigatorKey: _rootNavigatorKey,
-                    builder: (context, state) => BatchDetailScreen(batchId: state.pathParameters['id']!),
+                    builder: (context, state) => BatchDetailScreen(batchId: state.pathParameters['id']!, auth: auth),
                     routes: [
                       GoRoute(
                         path: 'assign',

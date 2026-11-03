@@ -7,6 +7,7 @@ import 'package:bakery_erp/core/calc/order_status_flow.dart';
 import 'package:bakery_erp/core/data/app_database.dart';
 import 'package:bakery_erp/core/data/app_schema.dart';
 import 'package:bakery_erp/core/theme/app_theme.dart';
+import 'package:bakery_erp/features/auth/data/auth_repository.dart';
 import 'package:bakery_erp/features/batches/data/batch_repository.dart';
 import 'package:bakery_erp/features/batches/screens/batch_detail_screen.dart';
 import 'package:bakery_erp/features/orders/data/order_repository.dart';
@@ -16,6 +17,7 @@ import 'package:bakery_erp/features/orders/models/payment.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:powersync/powersync.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Chờ dữ liệu thật (database chạy ngoài đồng hồ giả của test) rồi dựng lại màn hình.
 Future<void> settle(WidgetTester tester) async {
@@ -24,6 +26,9 @@ Future<void> settle(WidgetTester tester) async {
     await tester.pump(const Duration(milliseconds: 50));
   }
 }
+
+/// Đăng nhập giả (không cần mạng) – màn chi tiết đợt cần auth để thu tiền.
+AuthRepository testAuth() => AuthRepository(GoTrueClient(url: 'http://localhost', autoRefreshToken: false));
 
 void main() {
   testWidgets('đợt mới → tạo đơn đầu tiên → chi tiết đợt vẫn hiện đủ, không lỗi', (tester) async {
@@ -46,7 +51,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
-        home: BatchDetailScreen(batchId: batchId),
+        home: BatchDetailScreen(batchId: batchId, auth: testAuth()),
       ),
     );
     await settle(tester);
@@ -114,7 +119,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
-        home: BatchDetailScreen(batchId: batchId),
+        home: BatchDetailScreen(batchId: batchId, auth: testAuth()),
       ),
     );
     await settle(tester);

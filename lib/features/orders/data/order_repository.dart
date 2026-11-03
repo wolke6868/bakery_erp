@@ -352,6 +352,34 @@ class OrderRepository {
     ]);
   });
 
+  /// Giao NHIỀU đơn cùng lúc (thẻ giao 1 khách, bước 3.6d) trong 1 transaction: chỉ đơn đang
+  /// Chờ giao (bảng chuyển trạng thái), đơn khác bỏ qua. Trả về số đơn đã chuyển Đã giao.
+  Future<int> deliverMany(Iterable<String> orderIds, {required DateTime deliveredAtUtc}) =>
+      _applyMany(orderIds, OrderAction.deliver, deliveredAtUtc: deliveredAtUtc);
+
+  /// Hoàn tác giao NHIỀU đơn (về Chờ giao, xóa giờ giao) trong 1 transaction; đơn không ở
+  /// Đã giao bỏ qua. Trả về số đơn đã hoàn tác.
+  Future<int> undoDeliveryMany(Iterable<String> orderIds) => _applyMany(orderIds, OrderAction.undoDelivery);
+
+  Future<int> _applyMany(Iterable<String> orderIds, OrderAction action, {DateTime? deliveredAtUtc}) =>
+      _database.writeTransaction((tx) async {
+        final now = DateTime.now().toUtc();
+        var count = 0;
+        for (final id in orderIds) {
+          final row = await tx.getOptional('SELECT status FROM orders WHERE id = ?', [id]);
+          if (row == null || !canApply(row['status'] as String? ?? '', action)) continue;
+          final change = applyAction(action, now: now, deliveredAtUtc: deliveredAtUtc);
+          await tx.execute('UPDATE orders SET status = ?, delivered_at = ?, status_note = ? WHERE id = ?', [
+            change.status,
+            change.deliveredAt?.toIso8601String(),
+            change.statusNote,
+            id,
+          ]);
+          count++;
+        }
+        return count;
+      });
+
   /// Xóa đơn kèm dòng bánh + topping (1 transaction) – CHỈ khi đơn chưa có lần trả nào
   /// (kiểm tra lại trong transaction). Có thanh toán → [StateError]: hãy Hủy thay vì xóa.
   Future<void> delete(String orderId) => _database.writeTransaction((tx) async {

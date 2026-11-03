@@ -12,6 +12,7 @@ import '../../../core/theme/payment_palette.dart';
 import '../../../core/utils/vn_number.dart';
 import '../../../core/widgets/catalog/catalog_widgets.dart';
 import '../../../core/widgets/requirements_view.dart';
+import '../../auth/data/auth_repository.dart';
 import '../../orders/data/order_routes.dart';
 import '../../orders/models/order.dart';
 import '../../../core/widgets/striped_table.dart';
@@ -19,14 +20,18 @@ import '../../orders/widgets/order_labels.dart';
 import '../data/batch_repository.dart';
 import '../models/batch.dart';
 import '../widgets/batch_chips.dart';
+import '../widgets/delivery_board_view.dart';
 import 'assign_orders_screen.dart';
 
 /// Chi tiết đợt: thông tin + đổi trạng thái, đơn trong đợt, bánh cần nấu,
 /// nguyên liệu dự kiến, tổng tiền, xóa đợt.
 class BatchDetailScreen extends StatefulWidget {
-  const BatchDetailScreen({super.key, required this.batchId});
+  const BatchDetailScreen({super.key, required this.batchId, required this.auth});
 
   final String batchId;
+
+  /// Người đang đăng nhập (thu tiền trong chế độ giao bánh).
+  final AuthRepository auth;
 
   @override
   State<BatchDetailScreen> createState() => _BatchDetailScreenState();
@@ -312,12 +317,54 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
     );
   }
 
+  /// "Bánh cần nấu" + "Nguyên liệu dự kiến" (chế độ giao bánh: nằm trong "Xem thông tin nấu").
+  List<Widget> _cookingInfo(BuildContext context, BatchWithOrders data) {
+    final theme = Theme.of(context);
+    final batch = data.batch;
+    final s = data.summary;
+    final valid = data.orders.where((o) => o.status.isValid);
+    return [
+      // ---- Bánh cần nấu ----
+      const SectionTitle('Bánh cần nấu'),
+      if (s.products.isEmpty)
+        Text('Chưa có bánh nào.', style: TextStyle(color: theme.colorScheme.onSurfaceVariant))
+      else ...[
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final sort in CountSort.values)
+              ChoiceChip(label: Text(sort.label), selected: _countSort == sort, onSelected: (_) => _setCountSort(sort)),
+          ],
+        ),
+        const SizedBox(height: 8),
+        _SplitTable(firstHeader: 'Bánh', rows: sortCounts(s.products, _countSort)),
+      ],
+      if (s.toppings.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        _SplitTable(firstHeader: 'Topping (phần)', rows: sortCounts(s.toppings, _countSort)),
+      ],
+
+      // ---- Nguyên liệu dự kiến ----
+      const SectionTitle('Nguyên liệu dự kiến'),
+      Builder(
+        builder: (context) {
+          _watchCalc(batch.storeId);
+          final calc = _calc;
+          if (calc == null) return const LinearProgressIndicator();
+          return _Requirements(data: calc, orders: valid.toList());
+        },
+      ),
+    ];
+  }
+
   Widget _body(BuildContext context, BatchWithOrders data) {
     final theme = Theme.of(context);
     final batch = data.batch;
     final s = data.summary;
     final valid = data.orders.where((o) => o.status.isValid);
     final invalid = data.orders.where((o) => !o.status.isValid).toList();
+    final deliveryMode = batch.status == BatchStatus.delivering || batch.status == BatchStatus.completed;
     final next = batch.status.next;
     final previous = batch.status.previous;
 
@@ -369,118 +416,129 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
           ),
 
         // ---- Đơn trong đợt ----
-        Padding(
-          padding: const EdgeInsets.only(top: 16, bottom: 8),
-          child: Text(
-            'Đơn trong đợt (${s.validOrders})',
-            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-          ),
-        ),
-        if (batch.status.acceptsOrders)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                FilledButton.tonalIcon(
-                  onPressed: () => _gather(batch),
-                  icon: const Icon(Icons.playlist_add),
-                  label: const Text('Gom đơn'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => _createOrder(batch),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Tạo đơn trong đợt'),
-                ),
-              ],
-            ),
-          ),
-        if (!batch.status.acceptsOrders)
-          Text('Đợt đã Hoàn thành, không gom thêm đơn.', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
-        if (data.orders.isEmpty)
-          Text('Chưa có đơn nào. Bấm "Gom đơn" để thêm.', style: TextStyle(color: theme.colorScheme.onSurfaceVariant))
-        else ...[
-          // Lọc nhanh: CHỈ ảnh hưởng danh sách đơn, không ảnh hưởng các bảng tổng bên dưới.
-          Builder(
-            builder: (context) {
-              final counts = countBatchOrderFilters(data.orders.map((o) => o.status.code));
-              return SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (final f in BatchOrderFilter.values)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6, bottom: 8),
-                        child: Opacity(
-                          // Chip 0 đơn hiện mờ (vẫn bấm được).
-                          opacity: (counts[f] ?? 0) == 0 && _orderFilter != f ? 0.45 : 1,
-                          child: ChoiceChip(
-                            label: Text('${f.label} (${counts[f] ?? 0})'),
-                            selected: _orderFilter == f,
-                            onSelected: (_) => _setOrderFilter(f),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              );
-            },
-          ),
-          ..._validOrderList(valid.where((o) => _orderFilter.matches(o.status.code)).toList()),
-          if (invalid.any((o) => _orderFilter.matches(o.status.code))) ...[
+        // Đợt "Đang giao" / "Hoàn thành": CHẾ ĐỘ GIAO BÁNH (bước 3.6d); trạng thái khác: danh sách đơn.
+        if (deliveryMode) ...[
+          if (batch.status.acceptsOrders)
             Padding(
-              padding: const EdgeInsets.only(top: 8, bottom: 4),
-              child: Text(
-                'Treo / Hủy – không tính vào tổng (${invalid.where((o) => _orderFilter.matches(o.status.code)).length})',
-                style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontWeight: FontWeight.w700),
+              padding: const EdgeInsets.only(top: 12, bottom: 4),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () => _gather(batch),
+                    icon: const Icon(Icons.playlist_add),
+                    label: const Text('Gom đơn'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => _createOrder(batch),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Tạo đơn trong đợt'),
+                  ),
+                ],
               ),
             ),
-            for (final o in invalid.where((o) => _orderFilter.matches(o.status.code)))
-              _OrderTile(order: o, onRemove: () => _removeOrder(o), onToggleLate: () => _toggleLate(o)),
-          ],
-          if (!data.orders.any((o) => _orderFilter.matches(o.status.code)))
-            Text(
-              'Không có đơn "${_orderFilter.label}" trong đợt.',
-              style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-            ),
-        ],
-
-        // ---- Bánh cần nấu ----
-        const SectionTitle('Bánh cần nấu'),
-        if (s.products.isEmpty)
-          Text('Chưa có bánh nào.', style: TextStyle(color: theme.colorScheme.onSurfaceVariant))
-        else ...[
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              for (final sort in CountSort.values)
-                ChoiceChip(
-                  label: Text(sort.label),
-                  selected: _countSort == sort,
-                  onSelected: (_) => _setCountSort(sort),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          _SplitTable(firstHeader: 'Bánh', rows: sortCounts(s.products, _countSort)),
-        ],
-        if (s.toppings.isNotEmpty) ...[
           const SizedBox(height: 12),
-          _SplitTable(firstHeader: 'Topping (phần)', rows: sortCounts(s.toppings, _countSort)),
+          // Khóa cố định: giữ ô tìm / tab / thu-mở khi dữ liệu đổi (mục phía trên ẩn hiện).
+          DeliveryBoardView(
+            key: const ValueKey('delivery_board'),
+            orders: data.orders,
+            auth: widget.auth,
+            readOnly: batch.status == BatchStatus.completed,
+          ),
+        ] else ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 16, bottom: 8),
+            child: Text(
+              'Đơn trong đợt (${s.validOrders})',
+              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+            ),
+          ),
+          if (batch.status.acceptsOrders)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.tonalIcon(
+                    onPressed: () => _gather(batch),
+                    icon: const Icon(Icons.playlist_add),
+                    label: const Text('Gom đơn'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => _createOrder(batch),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Tạo đơn trong đợt'),
+                  ),
+                ],
+              ),
+            ),
+          if (!batch.status.acceptsOrders)
+            Text('Đợt đã Hoàn thành, không gom thêm đơn.', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
+          if (data.orders.isEmpty)
+            Text('Chưa có đơn nào. Bấm "Gom đơn" để thêm.', style: TextStyle(color: theme.colorScheme.onSurfaceVariant))
+          else ...[
+            // Lọc nhanh: CHỈ ảnh hưởng danh sách đơn, không ảnh hưởng các bảng tổng bên dưới.
+            Builder(
+              builder: (context) {
+                final counts = countBatchOrderFilters(data.orders.map((o) => o.status.code));
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final f in BatchOrderFilter.values)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6, bottom: 8),
+                          child: Opacity(
+                            // Chip 0 đơn hiện mờ (vẫn bấm được).
+                            opacity: (counts[f] ?? 0) == 0 && _orderFilter != f ? 0.45 : 1,
+                            child: ChoiceChip(
+                              label: Text('${f.label} (${counts[f] ?? 0})'),
+                              selected: _orderFilter == f,
+                              onSelected: (_) => _setOrderFilter(f),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
+            ..._validOrderList(valid.where((o) => _orderFilter.matches(o.status.code)).toList()),
+            if (invalid.any((o) => _orderFilter.matches(o.status.code))) ...[
+              Padding(
+                padding: const EdgeInsets.only(top: 8, bottom: 4),
+                child: Text(
+                  'Treo / Hủy – không tính vào tổng (${invalid.where((o) => _orderFilter.matches(o.status.code)).length})',
+                  style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontWeight: FontWeight.w700),
+                ),
+              ),
+              for (final o in invalid.where((o) => _orderFilter.matches(o.status.code)))
+                _OrderTile(order: o, onRemove: () => _removeOrder(o), onToggleLate: () => _toggleLate(o)),
+            ],
+            if (!data.orders.any((o) => _orderFilter.matches(o.status.code)))
+              Text(
+                'Không có đơn "${_orderFilter.label}" trong đợt.',
+                style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+              ),
+          ],
         ],
 
-        // ---- Nguyên liệu dự kiến ----
-        const SectionTitle('Nguyên liệu dự kiến'),
-        Builder(
-          builder: (context) {
-            _watchCalc(batch.storeId);
-            final calc = _calc;
-            if (calc == null) return const LinearProgressIndicator();
-            return _Requirements(data: calc, orders: valid.toList());
-          },
-        ),
+        // ---- Thông tin nấu: chế độ giao bánh → thu gọn "Xem thông tin nấu" ----
+        if (deliveryMode)
+          ExpansionTile(
+            key: const ValueKey('cooking_info'),
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: const EdgeInsets.only(bottom: 8),
+            shape: const Border(),
+            collapsedShape: const Border(),
+            leading: const Icon(Icons.soup_kitchen_outlined),
+            title: Text('Xem thông tin nấu', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+            children: _cookingInfo(context, data),
+          )
+        else
+          ..._cookingInfo(context, data),
 
         // ---- Tổng tiền ----
         const SectionTitle('Tổng tiền đơn hợp lệ'),
