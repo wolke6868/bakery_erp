@@ -220,4 +220,30 @@ void main() {
       expect(listCodesShort(['1', '2', '3', '4', '5', '6', '7', '8']), '1, 2, 3, 4, 5 và 3 đơn khác');
     });
   });
+
+  group('lọc nhanh đơn trong chi tiết đợt (3.6c)', () {
+    test('mỗi chip đúng trạng thái; Tất cả gồm mọi đơn; số đơn từng chip', () {
+      const statuses = ['new', 'new', 'awaiting_delivery', 'delivered', 'on_hold', 'cancelled', 'cancelled'];
+      expect(countBatchOrderFilters(statuses), {
+        BatchOrderFilter.all: 7,
+        BatchOrderFilter.newOrder: 2,
+        BatchOrderFilter.awaiting: 1,
+        BatchOrderFilter.delivered: 1,
+        BatchOrderFilter.onHold: 1,
+        BatchOrderFilter.cancelled: 2,
+      });
+      expect(BatchOrderFilter.awaiting.matches('awaiting_delivery'), isTrue);
+      expect(BatchOrderFilter.awaiting.matches('new'), isFalse);
+      expect(BatchOrderFilter.all.matches('cancelled'), isTrue);
+    });
+
+    test('đợt trống: mọi chip 0; lưu / đọc lựa chọn', () {
+      expect(countBatchOrderFilters(const []).values.every((n) => n == 0), isTrue);
+      for (final f in BatchOrderFilter.values) {
+        expect(BatchOrderFilter.fromCode(f.code), f);
+      }
+      expect(BatchOrderFilter.fromCode(null), BatchOrderFilter.all);
+      expect(BatchOrderFilter.fromCode('la'), BatchOrderFilter.all);
+    });
+  });
 }

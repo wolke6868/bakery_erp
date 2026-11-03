@@ -325,3 +325,34 @@ List<SplitCount> sortCounts(Iterable<SplitCount> items, CountSort sort) {
     return compareVietnamese(a.name, b.name);
   });
 }
+
+/// Lọc nhanh danh sách đơn trong chi tiết đợt (bước 3.6c). CHỈ ảnh hưởng danh sách đơn,
+/// không ảnh hưởng các bảng tổng.
+enum BatchOrderFilter {
+  all('all', 'Tất cả', null),
+  newOrder('new', 'Mới', 'new'),
+  awaiting('awaiting', 'Chờ giao', 'awaiting_delivery'),
+  delivered('delivered', 'Đã giao', 'delivered'),
+  onHold('on_hold', 'Treo', 'on_hold'),
+  cancelled('cancelled', 'Hủy', 'cancelled');
+
+  const BatchOrderFilter(this.code, this.label, this.statusCode);
+
+  /// Lưu lựa chọn trên máy.
+  final String code;
+  final String label;
+
+  /// Trạng thái đơn tương ứng (null = tất cả).
+  final String? statusCode;
+
+  bool matches(String orderStatus) => statusCode == null || statusCode == orderStatus;
+
+  static BatchOrderFilter fromCode(String? code) =>
+      values.firstWhere((f) => f.code == code, orElse: () => BatchOrderFilter.all);
+}
+
+/// Số đơn của từng chip lọc (chip 0 đơn hiện mờ).
+Map<BatchOrderFilter, int> countBatchOrderFilters(Iterable<String> orderStatuses) {
+  final statuses = orderStatuses.toList();
+  return {for (final f in BatchOrderFilter.values) f: statuses.where(f.matches).length};
+}

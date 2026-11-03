@@ -29,7 +29,6 @@ class BatchStatusChip extends StatelessWidget {
 
 /// Màu cam của "Đơn đặt thêm" (CLAUDE.md 4.5).
 final lateAdditionColor = Colors.orange.shade800;
-final lateAdditionBackground = Colors.orange.shade50;
 
 /// Nhãn cam "Đơn đặt thêm".
 class LateAdditionChip extends StatelessWidget {

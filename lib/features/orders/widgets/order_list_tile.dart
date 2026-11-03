@@ -10,7 +10,7 @@ import '../models/order_list.dart';
 import 'order_labels.dart';
 import 'payment_chip.dart';
 
-/// Dòng đơn dùng chung (tab Đơn hàng, lịch sử đơn của khách): mã đơn, tên khách,
+/// Dòng đơn dùng chung (tab Đơn hàng, lịch sử đơn của khách): tên khách (KHÔNG hiện mã đơn),
 /// ngày giờ hẹn (ĐỎ nếu quá hẹn mà chưa giao), Giao tận nơi / Khách tới lấy, số bánh,
 /// tổng tiền, nhãn (order_labels), người tạo. Bấm → chi tiết đơn.
 class OrderListTile extends StatelessWidget {
@@ -122,14 +122,11 @@ class OrderListTile extends StatelessWidget {
                     style: TextStyle(color: muted, fontStyle: FontStyle.italic),
                   ),
                 ),
-              const SizedBox(height: 4),
-              Text(
-                [
-                  order.code,
-                  if (order.createdByName?.isNotEmpty ?? false) 'tạo bởi ${order.createdByName}',
-                ].join(' · '),
-                style: theme.textTheme.bodySmall?.copyWith(color: muted),
-              ),
+              // KHÔNG hiện mã đơn trên dòng (mã vẫn có trong chi tiết đơn và vẫn tìm được theo mã).
+              if (order.createdByName?.isNotEmpty ?? false) ...[
+                const SizedBox(height: 4),
+                Text('tạo bởi ${order.createdByName}', style: theme.textTheme.bodySmall?.copyWith(color: muted)),
+              ],
             ],
           ),
         ),

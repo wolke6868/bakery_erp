@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/calc/order_calc.dart';
@@ -23,7 +25,23 @@ class PaymentSection extends StatefulWidget {
 }
 
 class _PaymentSectionState extends State<PaymentSection> {
-  late final Stream<List<Payment>> _stream = const PaymentRepository().watchByOrder(widget.order.id);
+  /// Các lần trả – NGHE 1 LẦN trong State, giữ bản mới nhất.
+  StreamSubscription<List<Payment>>? _sub;
+  List<Payment>? _payments;
+
+  @override
+  void initState() {
+    super.initState();
+    _sub = const PaymentRepository().watchByOrder(widget.order.id).listen((p) {
+      if (mounted) setState(() => _payments = p);
+    });
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
 
   Future<void> _open({Payment? payment}) async {
     final saved = await showPaymentForm(context, order: widget.order, auth: widget.auth, payment: payment);
@@ -89,10 +107,11 @@ class _PaymentSectionState extends State<PaymentSection> {
           ),
         ],
         const SizedBox(height: 8),
-        StreamBuilder(
-          stream: _stream,
-          builder: (context, snapshot) {
-            final payments = snapshot.data;
+        // Danh sách lần trả: dữ liệu nghe 1 lần trong State (xem _sub) – KHÔNG dùng StreamBuilder
+        // với luồng giữ sẵn ở đây, vì nút / hộp cảnh báo phía trên ẩn hiện làm dời vị trí (lỗi 3.6c).
+        Builder(
+          builder: (context) {
+            final payments = _payments;
             if (payments == null) return const LinearProgressIndicator();
             if (payments.isEmpty) {
               return Text('Chưa có lần trả nào.', style: TextStyle(color: theme.colorScheme.onSurfaceVariant));

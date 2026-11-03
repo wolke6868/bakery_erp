@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -5,6 +7,8 @@ import '../../../core/calc/batch_calc.dart';
 import '../../../core/calc/recipe_calc.dart';
 import '../../../core/data/calc_data_repository.dart';
 import '../../../core/platform/local_prefs.dart';
+import '../../../core/calc/order_calc.dart';
+import '../../../core/theme/payment_palette.dart';
 import '../../../core/utils/vn_number.dart';
 import '../../../core/widgets/catalog/catalog_widgets.dart';
 import '../../../core/widgets/requirements_view.dart';
@@ -32,9 +36,28 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
   static const _repo = BatchRepository();
 
   late final Stream<BatchWithOrders?> _stream = _repo.watchOne(widget.batchId);
-  Stream<CalcData>? _calcData;
+  // Dữ liệu công thức cho "Nguyên liệu dự kiến": NGHE 1 LẦN trong State và giữ bản mới nhất.
+  // KHÔNG đặt luồng này trong StreamBuilder giữa danh sách: khi đợt từ 0 lên 1 đơn, các mục phía
+  // trên mọc thêm → StreamBuilder bị dựng lại và nghe lại cùng 1 luồng → lỗi "Stream has already
+  // been listened to" → thân màn trắng (lỗi 3.6c).
+  StreamSubscription<CalcData>? _calcSub;
+  String? _calcStoreId;
+  CalcData? _calc;
 
-  Stream<CalcData> _calcFor(String storeId) => _calcData ??= watchCalcData(storeId);
+  void _watchCalc(String storeId) {
+    if (_calcStoreId == storeId) return;
+    _calcStoreId = storeId;
+    _calcSub?.cancel();
+    _calcSub = watchCalcData(storeId).listen((data) {
+      if (mounted) setState(() => _calc = data);
+    });
+  }
+
+  @override
+  void dispose() {
+    _calcSub?.cancel();
+    super.dispose();
+  }
 
   Future<void> _changeStatus(BatchWithOrders data, BatchStatus to, {required bool back}) async {
     final batch = data.batch;
@@ -145,6 +168,15 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
       confirmLabel: 'Bỏ khỏi đợt',
     );
     if (ok) await _repo.removeOrder(order.id);
+  }
+
+  /// Lọc nhanh danh sách đơn (Tất cả / Mới / Chờ giao / Đã giao / Treo / Hủy) – nhớ trên máy.
+  static const _orderFilterKey = 'batch_order_filter';
+  BatchOrderFilter _orderFilter = BatchOrderFilter.fromCode(readLocalPref(_orderFilterKey));
+
+  void _setOrderFilter(BatchOrderFilter filter) {
+    writeLocalPref(_orderFilterKey, filter.code);
+    setState(() => _orderFilter = filter);
   }
 
   /// Cách sắp xếp bảng "Bánh cần nấu" / topping – nhớ trên máy (localStorage).
@@ -367,20 +399,50 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
         if (!batch.status.acceptsOrders)
           Text('Đợt đã Hoàn thành, không gom thêm đơn.', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
         if (data.orders.isEmpty)
-          Text('Chưa có đơn nào. Bấm "Gom đơn" để thêm.', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
-        ..._validOrderList(valid.toList()),
-        if (invalid.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.only(top: 8, bottom: 4),
-            child: Text(
-              'Treo / Hủy – không tính vào tổng (${invalid.length})',
-              style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontWeight: FontWeight.w700),
-            ),
+          Text('Chưa có đơn nào. Bấm "Gom đơn" để thêm.', style: TextStyle(color: theme.colorScheme.onSurfaceVariant))
+        else ...[
+          // Lọc nhanh: CHỈ ảnh hưởng danh sách đơn, không ảnh hưởng các bảng tổng bên dưới.
+          Builder(
+            builder: (context) {
+              final counts = countBatchOrderFilters(data.orders.map((o) => o.status.code));
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final f in BatchOrderFilter.values)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6, bottom: 8),
+                        child: Opacity(
+                          // Chip 0 đơn hiện mờ (vẫn bấm được).
+                          opacity: (counts[f] ?? 0) == 0 && _orderFilter != f ? 0.45 : 1,
+                          child: ChoiceChip(
+                            label: Text('${f.label} (${counts[f] ?? 0})'),
+                            selected: _orderFilter == f,
+                            onSelected: (_) => _setOrderFilter(f),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
           ),
-          for (final o in invalid)
-            Opacity(
-              opacity: 0.5,
-              child: _OrderTile(order: o, onRemove: () => _removeOrder(o), onToggleLate: () => _toggleLate(o)),
+          ..._validOrderList(valid.where((o) => _orderFilter.matches(o.status.code)).toList()),
+          if (invalid.any((o) => _orderFilter.matches(o.status.code))) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 4),
+              child: Text(
+                'Treo / Hủy – không tính vào tổng (${invalid.where((o) => _orderFilter.matches(o.status.code)).length})',
+                style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontWeight: FontWeight.w700),
+              ),
+            ),
+            for (final o in invalid.where((o) => _orderFilter.matches(o.status.code)))
+              _OrderTile(order: o, onRemove: () => _removeOrder(o), onToggleLate: () => _toggleLate(o)),
+          ],
+          if (!data.orders.any((o) => _orderFilter.matches(o.status.code)))
+            Text(
+              'Không có đơn "${_orderFilter.label}" trong đợt.',
+              style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
             ),
         ],
 
@@ -411,10 +473,10 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
 
         // ---- Nguyên liệu dự kiến ----
         const SectionTitle('Nguyên liệu dự kiến'),
-        StreamBuilder(
-          stream: _calcFor(batch.storeId),
-          builder: (context, snapshot) {
-            final calc = snapshot.data;
+        Builder(
+          builder: (context) {
+            _watchCalc(batch.storeId);
+            final calc = _calc;
             if (calc == null) return const LinearProgressIndicator();
             return _Requirements(data: calc, orders: valid.toList());
           },
@@ -464,8 +526,11 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
   }
 }
 
-/// Một đơn trong đợt; đơn đặt thêm nền cam. Bấm để mở đơn; menu ⋮: Bỏ khỏi đợt,
-/// Đổi thành đơn chính / đơn đặt thêm.
+/// Một đơn trong đợt: nền CẢ DÒNG theo TRẠNG THÁI THANH TOÁN (lib/core/theme/payment_palette.dart –
+/// Chưa trả xám nhạt, Đã cọc vàng nhạt, Đã trả đủ xanh lá nhạt, Trả dư đỏ nhạt), bên phải là số
+/// tiền theo thanh toán ([_PaymentAmount]). Trạng thái ĐƠN chỉ là nhãn nhỏ (Mới không nhãn); đơn
+/// Hủy chữ mờ + gạch ngang; đơn đặt thêm vạch cam dọc bên trái + nhãn cam. Bấm để mở đơn;
+/// menu ⋮: Bỏ khỏi đợt, Đổi thành đơn chính / đơn đặt thêm.
 class _OrderTile extends StatelessWidget {
   const _OrderTile({required this.order, required this.onRemove, required this.onToggleLate});
 
@@ -477,64 +542,98 @@ class _OrderTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final late = order.isLateAddition;
+    final cancelled = order.status == OrderStatus.cancelled;
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
-      color: late ? lateAdditionBackground : null,
-      shape: late
-          ? RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: BorderSide(color: Colors.orange.shade300),
-            )
-          : null,
+      color: paymentRowColor(order.paymentStatus),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
         onTap: () => context.push('/orders/${order.id}'),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      order.customerName ?? '(khách đã bị xóa)',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 2),
-                    OrderLabels(order: order, showBatch: false),
-                    const SizedBox(height: 2),
-                    Text(order.itemsText),
-                    Text('${order.code} · ${order.dueText ?? 'Chưa hẹn ngày'}', style: theme.textTheme.bodySmall),
-                  ],
-                ),
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  PopupMenuButton<String>(
-                    tooltip: 'Thêm',
-                    onSelected: (v) => v == 'remove' ? onRemove() : onToggleLate(),
-                    itemBuilder: (_) => [
-                      PopupMenuItem(
-                        value: 'late',
-                        child: Text(late ? 'Đổi thành đơn chính' : 'Đổi thành đơn đặt thêm'),
+        child: Container(
+          decoration: late
+              ? BoxDecoration(
+                  border: Border(left: BorderSide(color: lateAdditionColor, width: 5)),
+                )
+              : null,
+          padding: EdgeInsets.fromLTRB(late ? 7 : 12, 8, 4, 8),
+          child: DefaultTextStyle.merge(
+            // Đơn Hủy: chữ mờ + gạch ngang.
+            style: cancelled
+                ? TextStyle(color: theme.colorScheme.onSurfaceVariant, decoration: TextDecoration.lineThrough)
+                : null,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        order.customerName ?? '(khách đã bị xóa)',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
-                      const PopupMenuItem(value: 'remove', child: Text('Bỏ khỏi đợt')),
+                      const SizedBox(height: 2),
+                      OrderLabels(order: order, showBatch: false),
+                      const SizedBox(height: 2),
+                      Text(order.itemsText),
+                      Text(order.dueText ?? 'Chưa hẹn ngày', style: theme.textTheme.bodySmall),
                     ],
                   ),
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: Text(formatVnd(order.total), style: const TextStyle(fontWeight: FontWeight.w700)),
-                  ),
-                ],
-              ),
-            ],
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    PopupMenuButton<String>(
+                      tooltip: 'Thêm',
+                      onSelected: (v) => v == 'remove' ? onRemove() : onToggleLate(),
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          value: 'late',
+                          child: Text(late ? 'Đổi thành đơn chính' : 'Đổi thành đơn đặt thêm'),
+                        ),
+                        const PopupMenuItem(value: 'remove', child: Text('Bỏ khỏi đợt')),
+                      ],
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: _PaymentAmount(total: order.total, paid: order.paidAmount),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
+  }
+}
+
+/// Số tiền bên phải dòng theo thanh toán: Chưa trả → tổng đơn; Đã cọc → "Còn X đ" (đậm) + "đã cọc
+/// Y đ"; Đã trả đủ → "✓ Đã trả đủ"; Trả dư → "Dư X đ".
+class _PaymentAmount extends StatelessWidget {
+  const _PaymentAmount({required this.total, required this.paid});
+
+  final int total;
+  final int paid;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = paymentStatusOf(total, paid);
+    final ink = paymentInkColor(status);
+    final strong = TextStyle(fontWeight: FontWeight.w800, color: ink);
+    return switch (status) {
+      PaymentStatus.unpaid => Text(formatVnd(total), style: strong),
+      PaymentStatus.deposit => Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Text('Còn ${formatVnd(amountRemaining(total, paid))}', style: strong),
+          Text('đã cọc ${formatVnd(paid)}', style: TextStyle(fontSize: 12, color: ink)),
+        ],
+      ),
+      PaymentStatus.paid => Text('✓ Đã trả đủ', style: strong),
+      PaymentStatus.overpaid => Text('Dư ${formatVnd(-amountRemaining(total, paid))}', style: strong),
+    };
   }
 }
 
@@ -644,7 +743,8 @@ class _MoneyRow extends StatelessWidget {
   }
 }
 
-/// Dòng nhóm "Tên khách – X đơn · Y bánh · Z đ" cho khách có ≥ 2 đơn trong đợt.
+/// Dòng nhóm "Tên khách – X đơn · Y bánh · Z đ" cho khách có ≥ 2 đơn trong đợt. Màu + số tiền theo
+/// THANH TOÁN CỘNG DỒN của các đơn trong nhóm (nhóm chỉ gồm đơn hợp lệ).
 class _CustomerGroupRow extends StatelessWidget {
   const _CustomerGroupRow({required this.orders, required this.expanded, required this.onTap});
 
@@ -654,18 +754,23 @@ class _CustomerGroupRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final items = orders.fold(0, (n, o) => n + o.itemCount);
     final total = orders.fold(0, (n, o) => n + o.total);
     final late = orders.where((o) => o.isLateAddition).length;
+    final paid = orders.fold(0, (n, o) => n + o.paidAmount);
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
-      color: theme.colorScheme.secondaryContainer.withValues(alpha: 0.5),
+      color: paymentRowColor(paymentStatusOf(total, paid)),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
+        child: Container(
+          decoration: late > 0
+              ? BoxDecoration(
+                  border: Border(left: BorderSide(color: lateAdditionColor, width: 5)),
+                )
+              : null,
+          padding: EdgeInsets.fromLTRB(late > 0 ? 7 : 12, 12, 12, 12),
           child: Row(
             children: [
               Icon(expanded ? Icons.expand_less : Icons.expand_more),
@@ -679,7 +784,7 @@ class _CustomerGroupRow extends StatelessWidget {
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 2),
-                    Text('$items bánh · ${formatVnd(total)}'),
+                    Text('$items bánh'),
                     if (late > 0) ...[
                       const SizedBox(height: 4),
                       LateAdditionChip(label: late == orders.length ? 'Đơn đặt thêm' : '$late đơn đặt thêm'),
@@ -687,6 +792,7 @@ class _CustomerGroupRow extends StatelessWidget {
                   ],
                 ),
               ),
+              _PaymentAmount(total: total, paid: paid),
             ],
           ),
         ),
