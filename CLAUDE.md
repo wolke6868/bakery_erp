@@ -273,11 +273,11 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
 4. Nấu bánh ✅ HOÀN THÀNH
    - 4.1 Chế độ nấu bánh trong chi tiết đợt (Bánh cần nấu + Đã nấu / Còn thiếu, lượt nấu tùy chọn) ✅ XONG (đã test; nút khung thu gọn dùng chung).
    - 4.2 Test tổng Giai đoạn 4 ✅ XONG.
-5. Đi chợ + lời lỗ ← ĐANG LÀM
+5. Đi chợ + lời lỗ ✅ XONG PHẦN CODE
    - 5.1 Phiếu đi chợ ✅ XONG (đã test).
    - 5.2 Chi phí khác ✅ XONG (đã test).
-   - 5.3 Giá vốn & Lời/lỗ ← xong phần code, chờ test.
-   - 5.4 Test tổng Giai đoạn 5.
+   - 5.3 Giá vốn & Lời/lỗ ✅ XONG (đã test).
+   - 5.4 Test tổng Giai đoạn 5 ← ĐANG LÀM.
 6. Báo cáo + chia sẻ Zalo
 7. Kiểm thử + đưa web lên mạng
 8. (Tùy chọn) Lên đơn từ tin nhắn Zalo
