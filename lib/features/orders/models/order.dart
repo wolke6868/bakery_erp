@@ -130,6 +130,7 @@ class Order {
     this.batchName,
     this.batchStatus,
     this.batchColorIndex,
+    this.paidAmount = 0,
     this.isLateAddition = false,
     this.items = const [],
   });
@@ -153,6 +154,7 @@ class Order {
     batchName: r['batch_name'] as String?,
     batchStatus: r['batch_status'] == null ? null : BatchStatus.fromCode(r['batch_status'] as String?),
     batchColorIndex: r['batch_color_index'] as int?,
+    paidAmount: (r['paid_amount'] as num?)?.toInt() ?? 0,
     isLateAddition: (r['is_late_addition'] as int? ?? 0) != 0,
     items: items,
   );
@@ -195,6 +197,18 @@ class Order {
 
   /// Tổng đơn (bộ tính lib/core/calc/order_calc.dart).
   int get total => orderTotal(items.map((i) => i.charge));
+
+  /// Tổng đã trả (Σ payments.amount, nạp sẵn bằng truy vấn con).
+  final int paidAmount;
+
+  /// Trạng thái thanh toán tự tính (order_calc.paymentStatusOf).
+  PaymentStatus get paymentStatus => paymentStatusOf(total, paidAmount);
+
+  /// Còn lại = tổng − đã trả (âm nếu trả dư).
+  int get remaining => amountRemaining(total, paidAmount);
+
+  /// Còn PHẢI THU: đơn Hủy → 0 (không thu nữa); trả dư → 0.
+  int get amountDue => status == OrderStatus.cancelled || remaining < 0 ? 0 : remaining;
 
   /// Tổng số bánh của đơn.
   int get itemCount => items.fold(0, (sum, i) => sum + i.quantity);

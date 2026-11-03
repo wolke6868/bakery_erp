@@ -19,10 +19,11 @@ class OrderRepository {
   PowerSyncDatabase get _database => db ?? appDb;
 
   /// Các bảng cần theo dõi (truy vấn nhiều bảng – CLAUDE.md: khai báo rõ).
-  static const watchedTables = ['orders', 'order_items', 'order_item_toppings', 'customers', 'batches'];
+  static const watchedTables = ['orders', 'order_items', 'order_item_toppings', 'customers', 'batches', 'payments'];
 
   static const _orderSql =
-      'SELECT o.*, c.name AS customer_name, c.phone AS customer_phone, b.name AS batch_name, b.status AS batch_status, b.color_index AS batch_color_index '
+      'SELECT o.*, c.name AS customer_name, c.phone AS customer_phone, b.name AS batch_name, b.status AS batch_status, b.color_index AS batch_color_index, '
+      '(SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.order_id = o.id) AS paid_amount '
       'FROM orders o LEFT JOIN customers c ON c.id = o.customer_id LEFT JOIN batches b ON b.id = o.batch_id';
 
   /// Tất cả đơn của cửa hàng (mới nhất trước), kèm dòng bánh để tính tổng. Tự cập nhật.

@@ -39,6 +39,15 @@ class _CustomerOrderHistoryState extends State<CustomerOrderHistory> {
               '${t.count} đơn · ${t.items} bánh · ${formatVnd(t.amount)}',
               style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
             ),
+            const SizedBox(height: 2),
+            // Còn phải thu của khách (đơn Hủy và tiền trả dư không tính – Order.amountDue).
+            Text(
+              t.due > 0 ? 'Còn phải thu: ${formatVnd(t.due)}' : 'Không còn khoản phải thu',
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: t.due > 0 ? theme.colorScheme.error : Colors.green.shade800,
+              ),
+            ),
             const SizedBox(height: 8),
             for (final o in orders) OrderListTile(order: o),
           ],

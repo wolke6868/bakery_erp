@@ -138,6 +138,8 @@ const appSchema = Schema([
     Column.text('paid_at'),
     Column.text('method'),
     Column.text('note'),
+    Column.text('created_by'), // người thu (migration 0009)
+    Column.text('created_by_name'),
     ..._ts,
   ]),
   Table('cooking_rounds', [

@@ -42,3 +42,16 @@ String? formatDueDate(DateTime? date, String? time, {DateTime? today}) {
   final timePart = isValidHhMm(time) ? ' – $time' : '';
   return '${vnWeekdayName(date)}, $day$timePart';
 }
+
+/// Thời điểm (UTC) của ngày [date] lúc [hour]:[minute] GIỜ VIỆT NAM – để lưu timestamptz.
+DateTime vnToUtc(DateTime date, int hour, int minute) =>
+    DateTime.utc(date.year, date.month, date.day, hour, minute).subtract(const Duration(hours: 7));
+
+/// Đọc timestamptz từ database ("2026-11-03T03:30:00Z", "2026-11-03 03:30:00+00"…) → UTC. Sai → null.
+DateTime? parseTimestamp(String? value) => value == null ? null : DateTime.tryParse(value)?.toUtc();
+
+/// "Thứ Hai, 03/11 – 10:30" theo giờ Việt Nam từ 1 thời điểm UTC (thêm /năm nếu khác năm nay).
+String formatVnDateTime(DateTime utc, {DateTime? today}) {
+  final vn = vnNow(utc);
+  return formatDueDate(DateTime(vn.year, vn.month, vn.day), hhmm(vn.hour, vn.minute), today: today)!;
+}

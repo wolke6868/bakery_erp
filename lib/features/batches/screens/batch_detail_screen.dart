@@ -368,6 +368,20 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
         _MoneyRow('Đơn đặt thêm', s.lateRevenue, color: lateAdditionColor),
         const Divider(),
         _MoneyRow('Tổng', s.revenue, bold: true),
+        // Thanh toán (chỉ đơn hợp lệ): Đã thu / Còn phải thu.
+        Builder(
+          builder: (context) {
+            final paid = valid.fold(0, (sum, o) => sum + o.paidAmount);
+            final due = valid.fold(0, (sum, o) => sum + o.amountDue);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _MoneyRow('Đã thu', paid, color: Colors.green.shade800),
+                _MoneyRow('Còn phải thu', due, bold: true, color: due > 0 ? theme.colorScheme.error : null),
+              ],
+            );
+          },
+        ),
 
         // ---- Xóa ----
         const SizedBox(height: 32),

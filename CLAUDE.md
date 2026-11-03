@@ -64,12 +64,13 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
 - THEO DÕI DỮ LIỆU (appDb.watch): truy vấn có JOIN hoặc truy vấn con PHẢI khai báo triggerOnTables (liệt kê đủ mọi bảng được đọc), ví dụ `triggerOnTables: const ['toppings', 'topping_ingredients']`. Lý do: nếu không khai báo, PowerSync tự đoán bảng bằng EXPLAIN – có thể sót trên web → danh sách không tự cập nhật. Truy vấn 1 bảng thì không cần.
 - Ghi dữ liệu: chỉ qua appDb (PowerSync) → chạy offline, tự đồng bộ; id tạo bằng newId(); is_active lưu 0/1; KHÔNG tự set created_at/updated_at (server lo). Helper chung: lib/core/data/catalog_ops.dart (newId, setActiveRow, deleteById).
 - CÔNG THỨC (bánh, bán thành phẩm, sau này topping): dùng RecipeSection (lib/features/products/widgets/recipe_section.dart) + một RecipeEditor riêng (ProductRecipeEditor, SemiRecipeEditor…) mô tả bảng dữ liệu, loại nguyên liệu được chọn, "cho 1 …", cách Thử tính. Bảng chọn nguyên liệu nhóm theo loại (showPickerSheet groupOf). Nhãn loại: KindChip.
-- BỘ TÍNH TIỀN ĐƠN: lib/core/calc/order_calc.dart (lineTotal, orderTotal, toppingAmountPerItem) – MỌI chỗ tính tiền dòng / tổng đơn (form, danh sách, chi tiết, doanh thu, lời lỗ sau này) PHẢI dùng bộ này. Test: test/core/calc/order_calc_test.dart.
+- BỘ TÍNH TIỀN ĐƠN: lib/core/calc/order_calc.dart (lineTotal, orderTotal, toppingAmountPerItem; thanh toán: totalPaid, amountRemaining, paymentStatusOf, depositAmount, maxPayment, validatePaymentAmount) – MỌI chỗ tính tiền dòng / tổng đơn / thanh toán (form, danh sách, chi tiết, doanh thu, lời lỗ sau này) PHẢI dùng bộ này. Test: test/core/calc/order_calc_test.dart.
+- THANH TOÁN TRONG DỮ LIỆU ĐƠN: Order.paidAmount (truy vấn con SUM(payments) trong OrderRepository, watchedTables có 'payments'), Order.paymentStatus, Order.remaining (âm nếu trả dư), Order.amountDue (còn PHẢI THU: đơn Hủy và tiền trả dư = 0). Nhãn: PaymentChip (lib/features/orders/widgets/payment_chip.dart – đỏ nhạt Chưa trả / vàng nhạt Đã cọc / xanh lá nhạt Đã trả đủ / đỏ Trả dư). Ghi / sửa / xóa lần trả: PaymentRepository + PaymentFormScreen; mục "Thanh toán" trong chi tiết đơn: PaymentSection. Thời điểm trả lưu UTC (paid_at), hiển thị giờ Việt Nam (vnToUtc / parseTimestamp / formatVnDateTime trong vn_date.dart).
 - BẢNG SỐ LIỆU (Thử tính, Đợt bánh, Đi chợ, Lời/lỗ, Báo cáo): dùng StripedTable (lib/core/widgets/striped_table.dart) – kẻ hàng ngang, tiêu đề đậm, dòng sọc 2 màu, cột số căn phải, tên dài xuống dòng. Không tràn ở 390px chữ 130% (test: test/core/widgets/striped_table_test.dart). RequirementsView (Thử tính Bánh / Topping / Bán thành phẩm, Nguyên liệu dự kiến) luôn dùng bảng này.
 - BẢNG TỔNG NGUYÊN LIỆU (RequirementsView, bước 3.3d): 1 bảng sọc duy nhất – Nguyên liệu trước, Vật tư nối tiếp trong CÙNG bảng (dòng phân cách mảnh "Vật tư"); bán thành phẩm = mục "Cần chuẩn bị (bán thành phẩm)" THU GỌN mặc định bên dưới; cảnh báo thiếu dữ liệu ở trên.
 - QUY TẮC SẮP XẾP DÙNG CHUNG cho mọi bảng tổng nguyên liệu (Đợt, Thử tính, sau này Đi chợ / Báo cáo): sortPinnedThenName (lib/core/widgets/striped_table.dart) – nguyên liệu GHIM (ingredients.is_pinned, "📌 Nguyên liệu chính", migration 0007, chỉ cho Nguyên liệu / Vật tư) đứng ĐẦU và IN ĐẬM cả dòng (StripedTable.boldRows); còn lại theo tên tiếng Việt. Không tự sắp lại ở màn khác.
 - Bảng "Bánh cần nấu" / topping: cột Chính / Thêm / Tổng căn GIỮA; nút "Theo tên A→Z" (mặc định) / "Theo số lượng nhiều → ít" (sortCounts, CountSort trong batch_calc), lựa chọn nhớ trên máy (lib/core/platform/local_prefs.dart – localStorage, chỉ cho lựa chọn hiển thị).
-- NHÃN DÒNG ĐƠN: dùng OrderLabels (lib/features/orders/widgets/order_labels.dart) ở MỌI nơi hiện dòng đơn: đã gán đợt → nhãn xanh TÊN ĐỢT (thay nhãn "Mới"); chưa gán → nhãn xám "Chưa gán đợt"; đơn đặt thêm → nhãn cam; trạng thái khác "Mới" → thêm nhãn trạng thái.
+- NHÃN DÒNG ĐƠN: dùng OrderLabels (lib/features/orders/widgets/order_labels.dart) ở MỌI nơi hiện dòng đơn: đã gán đợt → nhãn MÀU CỦA ĐỢT ghi TÊN ĐỢT (thay nhãn "Mới"); chưa gán → nhãn xám "Chưa gán đợt"; đơn đặt thêm → nhãn cam; trạng thái khác "Mới" → thêm nhãn trạng thái.
 - DÒNG ĐƠN DÙNG CHUNG: OrderListTile (lib/features/orders/widgets/order_list_tile.dart) – mã, khách, ngày giờ hẹn (ĐỎ nếu quá hẹn mà chưa giao: isOverdue), Giao tận nơi / Khách tới lấy, số bánh, tổng tiền, OrderLabels, người tạo. Dùng ở tab Đơn hàng (showBatch: false trong nhóm đợt) và lịch sử đơn của khách (có tên đợt).
 - MÀU ĐỢT (batches.color_index, migration 0008): bảng màu PASTEL dùng chung lib/core/theme/batch_palette.dart (10 màu, mỗi màu: header = tông tiêu đề / thẻ / nhãn, row = tông dòng, ink = chữ nhãn; tương phản ≥ 4.5:1, test test/core/theme/batch_palette_test.dart). Không dùng cam (dành cho Đơn đặt thêm), đỏ (lỗi / quá hẹn), xám ("Chưa gán đợt" = unassignedColor CỐ ĐỊNH).
   - NGƯỜI DÙNG KHÔNG CHỌN MÀU (form đợt không có ô chọn màu). Tạo đợt mới: repository tự chọn NGẪU NHIÊN 1 màu chưa được dùng bởi các đợt chưa Hoàn thành; hết màu trống thì ngẫu nhiên trong các màu ít dùng nhất (pickBatchColor; test truyền Random có hạt giống qua BatchRepository(random: …)).
@@ -125,11 +126,18 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
   - Giá dòng sửa được; khác bảng giá → nhãn "Giá riêng". Số lượng là số nguyên ≥ 1. Chỉ chọn bánh / topping đang dùng.
   - Lưu đơn: order + dòng + topping trong 1 transaction; ảnh chụp tên + giá; bắt buộc có khách và ≥ 1 dòng; lưu created_by + created_by_name.
   - Sửa đơn khi trạng thái Mới / Chờ giao / Treo; Đã giao / Hủy chỉ xem. Dòng cũ giữ giá đã lưu, dòng mới lấy giá hiện tại; bánh / topping đã ngừng vẫn hiện trong dòng cũ.
-  - Tiền thanh toán không được vượt tổng đơn (làm ở bước 3.4).
+  - Tiền thanh toán không được vượt tổng đơn (bước 3.5 – xem 4.4).
 
 ### 4.4 Thanh toán
-- Lưu từng lần trả: ngày, số tiền, hình thức (tiền mặt / chuyển khoản).
-- Trạng thái thanh toán tự tính: Chưa trả / Đã cọc / Đã trả đủ.
+- Lưu từng lần trả: ngày giờ, số tiền, hình thức (tiền mặt / chuyển khoản), ghi chú, NGƯỜI THU (payments.created_by + created_by_name, migration 0009).
+- QUYẾT ĐỊNH ĐÃ CHỐT – THANH TOÁN (bước 3.5):
+  - Trạng thái tự tính từ tổng đã trả so với tổng đơn: Chưa trả (0) / Đã cọc (0 < đã trả < tổng) / Đã trả đủ (= tổng) / Trả dư (> tổng – cảnh báo, không chặn). Đơn 0 đ chưa trả gì = Đã trả đủ.
+  - KHÔNG cho ghi tiền vượt số còn lại (khi sửa: số còn lại + chính số tiền đang sửa); số tiền phải > 0. KHÔNG ghi tiền MỚI vào đơn Đã hủy (sửa / xóa lần trả cũ vẫn được). Hoàn tiền là nghiệp vụ ngoài app. App chặn trước, repository kiểm tra lại trong transaction.
+  - Cọc nhanh 30% / 50%: làm tròn LÊN tới 1.000 đ, không vượt số còn lại.
+  - Hình thức mặc định = Tiền mặt (chọn sẵn), đổi sang Chuyển khoản bằng 2 nút to (nút đang chọn tô đậm). Biểu tượng riêng: paymentMethodIcon / paymentMethodColor.
+  - Chi tiết đơn: Tổng / Đã trả / Còn lại + nhãn; trả dư → hộp đỏ "Đã trả dư X đ – hoàn tiền ngoài app rồi sửa lại lần trả"; đơn hủy còn tiền đã thu → nhắc "xử lý ngoài app". Nút "Ghi nhận thanh toán" ẩn khi đơn Đã hủy hoặc đã trả đủ. Bấm 1 lần trả → sửa / xóa (có xác nhận).
+  - Sửa đơn làm tổng mới thấp hơn số đã trả → cảnh báo khi Lưu (vẫn cho lưu).
+  - Hiển thị: dòng đơn có PaymentChip + "Còn X đ"; tab Đơn hàng có hàng chip lọc "Thanh toán: Tất cả / Chưa trả / Đã cọc / Đã trả đủ / Trả dư" (chip Trả dư chỉ hiện khi có ít nhất 1 đơn trả dư; Đã trả đủ KHÔNG gồm trả dư) kết hợp lọc trạng thái + tìm, dòng tóm tắt thêm "· Đã thu Y đ · Còn Z đ", tiêu đề nhóm thêm "còn Z đ"; chi tiết đợt: Đã thu / Còn phải thu (đơn hợp lệ); chi tiết khách: còn phải thu của khách.
 
 ### 4.5 Đợt bánh
 - Trạng thái: Lên đơn → Nấu bánh → Đang giao → Hoàn thành. Mỗi Đợt có ngày giao dự kiến.
@@ -184,8 +192,8 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
 3. Đơn hàng + Đợt bánh + thanh toán (đổi lộ trình: Đợt là trung tâm) ← ĐANG LÀM
    - 3.2 Tạo / sửa đơn ✅ XONG (đã test, đã chạy 0006).
    - 3.3 Đợt bánh cơ bản ✅ XONG. 3.3b Khách có nhiều đơn ✅ XONG. 3.3c Tạo đơn ngay trong Đợt ✅ XONG. 3.3d Gọn bảng + Nguyên liệu chính (ghim) ✅ XONG (đã chạy 0007).
-   - 3.4 Danh sách đơn (mặc định nhóm theo Đợt + nhóm "Chưa gán đợt") ← xong phần code, chờ test.
-   - 3.5 Thanh toán.
+   - 3.4 Danh sách đơn (mặc định nhóm theo Đợt + nhóm "Chưa gán đợt") + màu đợt ✅ XONG (đã chạy 0008).
+   - 3.5 Thanh toán ✅ XONG (đã chạy 0009).
    - 3.6 Trạng thái đơn (Treo / Hủy) + test tổng Giai đoạn 3.
 4. Lượt nấu + bảng "Còn thiếu" + giao bánh
 5. Đi chợ + lời lỗ

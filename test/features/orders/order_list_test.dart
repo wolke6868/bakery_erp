@@ -17,6 +17,7 @@ Order order(
   String? phone,
   int qty = 1,
   int price = 100000,
+  int paid = 0,
 }) => Order(
   id: id,
   code: code,
@@ -29,6 +30,7 @@ Order order(
   dueTime: time,
   createdAt: created,
   batchId: batchId,
+  paidAmount: paid,
   items: [OrderItem(id: 'i-$id', productId: 'p1', productName: 'Bánh tét', unitPrice: price, quantity: qty)],
 );
 
@@ -211,5 +213,52 @@ void main() {
     sw.stop();
     // 10 lần dựng lại < 1 giây (mỗi lần gõ phím ~ vài chục ms).
     expect(sw.elapsedMilliseconds, lessThan(1000));
+  });
+
+  group('thanh toán trong danh sách', () {
+    // 4 đơn 1.000.000 đ: chưa trả / cọc 300k / trả đủ / trả dư; + 1 đơn Hủy đã thu 200k.
+    final orders = [
+      order('unpaid', qty: 10),
+      order('deposit', qty: 10, paid: 300000),
+      order('paid', qty: 10, paid: 1000000),
+      order('over', qty: 10, paid: 1200000),
+      order('cancel', qty: 10, paid: 200000, status: OrderStatus.cancelled),
+    ];
+
+    test('lọc thanh toán kết hợp lọc trạng thái; "Đã trả đủ" và "Trả dư" tách riêng', () {
+      List<String> ids(PaymentFilter p, [OrderFilter f = OrderFilter.active]) => buildOrderList(
+        orders,
+        const {},
+        filter: f,
+        payment: p,
+      ).groups.expand((g) => g.orders).map((o) => o.id).toList()..sort();
+      expect(ids(PaymentFilter.unpaid), ['unpaid']);
+      expect(ids(PaymentFilter.deposit), ['deposit']);
+      expect(ids(PaymentFilter.paid), ['paid']);
+      expect(ids(PaymentFilter.overpaid), ['over']);
+      expect(ids(PaymentFilter.all), ['deposit', 'over', 'paid', 'unpaid']);
+      expect(ids(PaymentFilter.deposit, OrderFilter.cancelled), ['cancel']);
+    });
+
+    test('số trên chip: trạng thái theo lọc thanh toán, thanh toán theo lọc trạng thái', () {
+      final view = buildOrderList(orders, const {}, payment: PaymentFilter.deposit);
+      expect(view.filterCounts[OrderFilter.active], 1);
+      expect(view.filterCounts[OrderFilter.cancelled], 1);
+      expect(view.paymentCounts, {
+        PaymentFilter.all: 4,
+        PaymentFilter.unpaid: 1,
+        PaymentFilter.deposit: 1,
+        PaymentFilter.paid: 1,
+        PaymentFilter.overpaid: 1,
+      });
+    });
+
+    test('tóm tắt: Đã thu / Còn phải thu (đơn Hủy và tiền trả dư không tính vào còn phải thu)', () {
+      final all = buildOrderList(orders, const {}, filter: OrderFilter.all).totals;
+      expect(all.paid, 300000 + 1000000 + 1200000 + 200000);
+      expect(all.due, 1000000 + 700000);
+      final group = buildOrderList(orders, const {}).groups.single.totals;
+      expect(group.due, 1700000);
+    });
   });
 }

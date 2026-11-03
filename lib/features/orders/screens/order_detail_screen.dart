@@ -4,17 +4,20 @@ import 'package:go_router/go_router.dart';
 import '../../../core/utils/phone.dart';
 import '../../../core/utils/vn_number.dart';
 import '../../../core/widgets/catalog/catalog_widgets.dart';
+import '../../auth/data/auth_repository.dart';
 import '../../batches/widgets/batch_chips.dart';
 import '../data/order_repository.dart';
 import '../models/order.dart';
 import '../widgets/order_status_chip.dart';
+import '../widgets/payment_section.dart';
 
 /// Chi tiết đơn (cơ bản): thông tin, dòng bánh + topping, tổng tiền, nút Sửa.
 /// Thanh toán (3.4) và gán Đợt (Giai đoạn 4) làm sau.
 class OrderDetailScreen extends StatefulWidget {
-  const OrderDetailScreen({super.key, required this.orderId});
+  const OrderDetailScreen({super.key, required this.orderId, required this.auth});
 
   final String orderId;
+  final AuthRepository auth;
 
   @override
   State<OrderDetailScreen> createState() => _OrderDetailScreenState();
@@ -187,11 +190,8 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             Text(formatVnd(order.total), style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
           ],
         ),
-        const SizedBox(height: 8),
-        Text(
-          'Thanh toán sẽ có ở bước sau.',
-          style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontStyle: FontStyle.italic),
-        ),
+        const SizedBox(height: 24),
+        PaymentSection(order: order, auth: widget.auth),
       ],
     );
   }

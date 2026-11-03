@@ -32,6 +32,7 @@ class _OrdersTabState extends State<OrdersTab> {
   Stream<({List<Order> orders, Map<String, Batch> batches})>? _stream;
 
   OrderFilter _filter = OrderFilter.active;
+  PaymentFilter _payment = PaymentFilter.all;
   final _search = TextEditingController();
   final _scroll = ScrollController();
 
@@ -79,7 +80,13 @@ class _OrdersTabState extends State<OrdersTab> {
               message: 'Chưa có đơn nào.\nBấm nút + để tạo đơn.',
             );
           }
-          final view = buildOrderList(data.orders, data.batches, filter: _filter, query: _search.text);
+          final view = buildOrderList(
+            data.orders,
+            data.batches,
+            filter: _filter,
+            payment: _payment,
+            query: _search.text,
+          );
           return _list(context, view);
         },
       ),
@@ -142,12 +149,37 @@ class _OrdersTabState extends State<OrdersTab> {
             ],
           ),
         ),
+        // Hàng chip thứ hai: lọc thanh toán (kết hợp với lọc trạng thái + tìm).
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+          child: Row(
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: Text('Thanh toán:', style: theme.textTheme.labelLarge),
+              ),
+              for (final p in PaymentFilter.values)
+                // Chip "Trả dư" chỉ hiện khi có đơn trả dư (hoặc đang chọn nó).
+                if (p != PaymentFilter.overpaid || (view.paymentCounts[p] ?? 0) > 0 || _payment == p)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(
+                    label: Text('${p.label} (${view.paymentCounts[p] ?? 0})'),
+                    selected: _payment == p,
+                    onSelected: (_) => setState(() => _payment = p),
+                  ),
+                ),
+            ],
+          ),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
           child: Align(
             alignment: Alignment.centerLeft,
             child: Text(
-              '${t.count} đơn · ${t.items} bánh · ${formatVnd(t.amount)}',
+              '${t.count} đơn · ${t.items} bánh · ${formatVnd(t.amount)} · '
+              'Đã thu ${formatVnd(t.paid)} · Còn ${formatVnd(t.due)}',
               style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
             ),
           ),
@@ -187,7 +219,10 @@ class _GroupHeader extends StatelessWidget {
     final colors = theme.colorScheme;
     final t = group.totals;
     final batch = group.batch;
-    final summary = Text('${t.count} đơn · ${t.items} bánh · ${formatVnd(t.amount)}');
+    final summary = Text(
+      '${t.count} đơn · ${t.items} bánh · ${formatVnd(t.amount)}'
+      '${t.due > 0 ? ' · còn ${formatVnd(t.due)}' : ''}',
+    );
 
     final Widget title;
     if (group.isUnassigned) {

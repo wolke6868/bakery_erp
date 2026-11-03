@@ -265,6 +265,23 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       ..address = _address.text
       ..shipper = _shipper.text
       ..note = _note.text;
+    // Sửa đơn làm tổng mới thấp hơn số đã trả → cảnh báo (vẫn cho lưu, sẽ thành "Trả dư").
+    if (_isEdit) {
+      final paid = (await _repo.loadOne(draft.id!))?.paidAmount ?? 0;
+      if (!mounted) return;
+      if (draft.total < paid) {
+        final ok = await showConfirmDialog(
+          context,
+          title: 'Tổng mới thấp hơn số đã trả',
+          message:
+              'Tổng đơn mới ${formatVnd(draft.total)} nhưng khách đã trả ${formatVnd(paid)}.\n\n'
+              'Lưu xong đơn sẽ ở trạng thái "Trả dư ${formatVnd(paid - draft.total)}" – hoàn tiền ngoài app '
+              'rồi sửa lại lần trả. Vẫn lưu?',
+          confirmLabel: 'Vẫn lưu',
+        );
+        if (!ok) return;
+      }
+    }
     setState(() {
       _saving = true;
       _error = null;

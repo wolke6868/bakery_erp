@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/calc/order_calc.dart';
 import '../../../core/utils/vn_number.dart';
 import '../../batches/widgets/batch_chips.dart';
 import '../models/order.dart';
 import '../models/order_list.dart';
 import 'order_labels.dart';
+import 'payment_chip.dart';
 
 /// Dòng đơn dùng chung (tab Đơn hàng, lịch sử đơn của khách): mã đơn, tên khách,
 /// ngày giờ hẹn (ĐỎ nếu quá hẹn mà chưa giao), Giao tận nơi / Khách tới lấy, số bánh,
@@ -81,7 +83,22 @@ class OrderListTile extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 6),
-              OrderLabels(order: order, showBatch: showBatch),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  OrderLabels(order: order, showBatch: showBatch),
+                  // Thanh toán: bỏ qua đơn Hủy chưa thu đồng nào (không còn gì để theo dõi).
+                  if (!(order.status == OrderStatus.cancelled && order.paidAmount == 0))
+                    PaymentChip(order.paymentStatus),
+                  if (order.amountDue > 0 && order.paymentStatus != PaymentStatus.paid)
+                    Text(
+                      'Còn ${formatVnd(order.amountDue)}',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: theme.colorScheme.error),
+                    ),
+                ],
+              ),
               const SizedBox(height: 4),
               Text(
                 [

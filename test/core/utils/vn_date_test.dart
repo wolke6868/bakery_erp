@@ -56,4 +56,25 @@ void main() {
       expect(formatDueDate(DateTime(2026, 10, 24), '25:00', today: today), 'Thứ Bảy, 24/10');
     });
   });
+
+  group('thời điểm thanh toán (lưu UTC, hiện giờ Việt Nam)', () {
+    test('giờ Việt Nam → UTC, qua nửa đêm', () {
+      expect(vnToUtc(DateTime(2026, 11, 3), 10, 30), DateTime.utc(2026, 11, 3, 3, 30));
+      expect(vnToUtc(DateTime(2026, 11, 3), 6, 0), DateTime.utc(2026, 11, 2, 23, 0));
+    });
+
+    test('đọc timestamptz nhiều dạng', () {
+      expect(parseTimestamp('2026-11-03T03:30:00Z'), DateTime.utc(2026, 11, 3, 3, 30));
+      expect(parseTimestamp('2026-11-03 03:30:00+00'), DateTime.utc(2026, 11, 3, 3, 30));
+      expect(parseTimestamp('2026-11-03T10:30:00+07:00'), DateTime.utc(2026, 11, 3, 3, 30));
+      expect(parseTimestamp(null), isNull);
+      expect(parseTimestamp('xyz'), isNull);
+    });
+
+    test('hiển thị giờ Việt Nam', () {
+      final today = DateTime(2026, 11, 1);
+      expect(formatVnDateTime(DateTime.utc(2026, 11, 3, 3, 30), today: today), 'Thứ Ba, 03/11 – 10:30');
+      expect(formatVnDateTime(DateTime.utc(2026, 11, 2, 23, 0), today: today), 'Thứ Ba, 03/11 – 06:00');
+    });
+  });
 }

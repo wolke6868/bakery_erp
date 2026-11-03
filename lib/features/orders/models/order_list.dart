@@ -2,6 +2,7 @@
 // Tiền: lib/core/calc/order_calc.dart (qua Order.total). Ngày giờ: lib/core/utils/vn_date.dart.
 
 import '../../../core/calc/batch_calc.dart';
+import '../../../core/calc/order_calc.dart';
 import '../../../core/theme/batch_palette.dart';
 import '../../../core/utils/vietnamese_text.dart';
 import '../../../core/utils/vn_date.dart';
@@ -69,23 +70,55 @@ int compareOrdersByDue(Order a, Order b) {
 
 /// Tóm tắt "12 đơn · 85 bánh · 10.250.000 đ".
 class OrderTotals {
-  const OrderTotals(this.count, this.items, this.amount);
+  const OrderTotals(this.count, this.items, this.amount, [this.paid = 0, this.due = 0]);
 
   factory OrderTotals.of(Iterable<Order> orders) {
     var count = 0;
     var items = 0;
     var amount = 0;
+    var paid = 0;
+    var due = 0;
     for (final o in orders) {
       count++;
       items += o.itemCount;
       amount += o.total;
+      paid += o.paidAmount;
+      due += o.amountDue;
     }
-    return OrderTotals(count, items, amount);
+    return OrderTotals(count, items, amount, paid, due);
   }
 
   final int count;
   final int items;
   final int amount;
+
+  /// Đã thu (Σ đã trả).
+  final int paid;
+
+  /// Còn phải thu (Σ Order.amountDue: đơn Hủy và tiền trả dư không tính).
+  final int due;
+}
+
+/// Bộ lọc thanh toán (hàng chip thứ hai; kết hợp với lọc trạng thái + tìm).
+enum PaymentFilter {
+  all('Tất cả'),
+  unpaid('Chưa trả'),
+  deposit('Đã cọc'),
+  paid('Đã trả đủ'),
+
+  /// Chip chỉ hiện khi có ít nhất 1 đơn trả dư.
+  overpaid('Trả dư');
+
+  const PaymentFilter(this.label);
+  final String label;
+
+  bool matches(PaymentStatus s) => switch (this) {
+    PaymentFilter.all => true,
+    PaymentFilter.unpaid => s == PaymentStatus.unpaid,
+    PaymentFilter.deposit => s == PaymentStatus.deposit,
+    PaymentFilter.paid => s == PaymentStatus.paid,
+    PaymentFilter.overpaid => s == PaymentStatus.overpaid,
+  };
 }
 
 /// Một nhóm trong danh sách: "Chưa gán đợt" ([batch] = null và [batchId] = null) hoặc 1 đợt.
@@ -140,7 +173,12 @@ int compareGroups(OrderGroup a, OrderGroup b) {
 
 /// Kết quả lọc + tìm + nhóm của tab Đơn hàng.
 class OrderListView {
-  const OrderListView({required this.groups, required this.totals, required this.filterCounts});
+  const OrderListView({
+    required this.groups,
+    required this.totals,
+    required this.filterCounts,
+    this.paymentCounts = const {},
+  });
 
   /// Chỉ nhóm còn đơn sau khi lọc + tìm, đã sắp theo [compareGroups].
   final List<OrderGroup> groups;
@@ -148,20 +186,30 @@ class OrderListView {
   /// Tóm tắt theo bộ lọc + tìm hiện tại.
   final OrderTotals totals;
 
-  /// Số đơn của từng chip lọc (theo chữ đang tìm).
+  /// Số đơn của từng chip lọc trạng thái (theo chữ đang tìm + lọc thanh toán đang chọn).
   final Map<OrderFilter, int> filterCounts;
+
+  /// Số đơn của từng chip lọc thanh toán (theo chữ đang tìm + lọc trạng thái đang chọn).
+  final Map<PaymentFilter, int> paymentCounts;
 }
 
-/// Lọc theo [filter], tìm theo [query], nhóm theo Đợt ([batches]: id → đợt).
+/// Lọc theo trạng thái [filter] + thanh toán [payment], tìm theo [query], nhóm theo Đợt
+/// ([batches]: id → đợt).
 OrderListView buildOrderList(
   List<Order> orders,
   Map<String, Batch> batches, {
   OrderFilter filter = OrderFilter.active,
+  PaymentFilter payment = PaymentFilter.all,
   String query = '',
 }) {
   final searched = query.trim().isEmpty ? orders : orders.where((o) => matchesOrderSearch(o, query)).toList();
-  final counts = {for (final f in OrderFilter.values) f: searched.where((o) => f.matches(o.status)).length};
-  final shown = searched.where((o) => filter.matches(o.status));
+  final byPayment = searched.where((o) => payment.matches(o.paymentStatus)).toList();
+  final byStatus = searched.where((o) => filter.matches(o.status)).toList();
+  final counts = {for (final f in OrderFilter.values) f: byPayment.where((o) => f.matches(o.status)).length};
+  final paymentCounts = {
+    for (final p in PaymentFilter.values) p: byStatus.where((o) => p.matches(o.paymentStatus)).length,
+  };
+  final shown = byStatus.where((o) => payment.matches(o.paymentStatus));
 
   final byBatch = <String?, List<Order>>{};
   for (final o in shown) {
@@ -176,5 +224,10 @@ OrderListView buildOrderList(
       ),
   ]..sort(compareGroups);
 
-  return OrderListView(groups: groups, totals: OrderTotals.of(groups.expand((g) => g.orders)), filterCounts: counts);
+  return OrderListView(
+    groups: groups,
+    totals: OrderTotals.of(groups.expand((g) => g.orders)),
+    filterCounts: counts,
+    paymentCounts: paymentCounts,
+  );
 }
