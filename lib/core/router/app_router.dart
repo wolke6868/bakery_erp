@@ -22,6 +22,7 @@ import '../../features/products/screens/product_form_screen.dart';
 import '../../features/products/screens/products_screen.dart';
 import '../../features/purchases/screens/purchases_screen.dart';
 import '../../features/purchases/screens/shopping_screen.dart';
+import '../../features/reports/screens/report_screen.dart';
 import '../../features/settings/screens/settings_tab.dart';
 import '../../features/stores/data/store_session.dart';
 import '../../features/toppings/screens/topping_detail_screen.dart';
@@ -183,6 +184,12 @@ GoRouter createRouter(AuthRepository auth, StoreSession session) {
                 path: '/settings',
                 builder: (context, state) => SettingsTab(auth: auth, session: session),
                 routes: [
+                  // Báo cáo tháng (bước 6.1) – toàn màn hình.
+                  GoRoute(
+                    path: 'reports',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => ReportScreen(session: session),
+                  ),
                   GoRoute(
                     path: 'toppings',
                     parentNavigatorKey: _rootNavigatorKey,

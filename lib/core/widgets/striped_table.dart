@@ -51,6 +51,7 @@ class StripedTable extends StatelessWidget {
     this.cellStyle,
     this.boldRows = const {},
     this.sectionBefore = const {},
+    this.rowIcons = const {},
   });
 
   final List<StripedColumn> columns;
@@ -67,15 +68,29 @@ class StripedTable extends StatelessWidget {
   /// Dòng phân cách mảnh có chữ, đặt TRƯỚC dòng số [key] (ví dụ {5: 'Vật tư'}).
   final Map<int, String> sectionBefore;
 
+  /// Biểu tượng Material nhỏ trước chữ ô ĐẦU của dòng [key] (ví dụ Icons.push_pin cho nguyên liệu ghim).
+  /// Giao diện không dùng emoji.
+  final Map<int, IconData> rowIcons;
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final line = BorderSide(color: colors.outlineVariant);
 
-    Widget cell(String text, StripedColumn col, TextStyle? style) => Padding(
+    Widget cell(String text, StripedColumn col, TextStyle? style, {IconData? icon}) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-      child: Text(text, textAlign: col.textAlign, style: style),
+      child: icon == null
+          ? Text(text, textAlign: col.textAlign, style: style)
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(padding: const EdgeInsets.only(top: 2, right: 4), child: Icon(icon, size: 16)),
+                Expanded(
+                  child: Text(text, textAlign: col.textAlign, style: style),
+                ),
+              ],
+            ),
     );
 
     TableRow section(String label) => TableRow(
@@ -128,6 +143,7 @@ class StripedTable extends StatelessWidget {
                     boldRows.contains(r)
                         ? (cellStyle?.call(r, c) ?? const TextStyle()).copyWith(fontWeight: FontWeight.w800)
                         : cellStyle?.call(r, c),
+                    icon: c == 0 ? rowIcons[r] : null,
                   ),
               ],
             ),

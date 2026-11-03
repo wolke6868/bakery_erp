@@ -131,12 +131,19 @@ class BatchRepository {
   /// - Nấu bánh → Đang giao: mọi đơn MỚI của đợt chuyển Chờ giao ([promotesNewOrders]);
   /// - lùi Đang giao → Nấu bánh: nếu [demoteAwaiting] (mặc định có) thì đơn Chờ giao về Mới
   ///   ([offersDemoteAwaiting]). Đơn Treo / Hủy / Đã giao luôn giữ nguyên.
-  Future<void> setStatus(String id, BatchStatus status, {bool demoteAwaiting = true}) =>
+  /// - completed_at (bước 6.1): vào Hoàn thành → ghi thời điểm ([nowUtc], mặc định bây giờ); trạng thái
+  ///   khác → null.
+  Future<void> setStatus(String id, BatchStatus status, {bool demoteAwaiting = true, DateTime? nowUtc}) =>
       _database.writeTransaction((tx) async {
         final row = await tx.getOptional('SELECT status FROM batches WHERE id = ?', [id]);
         if (row == null) throw StateError('Đợt này không còn (có thể đã bị xóa ở máy khác).');
         final from = BatchStatus.fromCode(row['status'] as String?);
-        await tx.execute('UPDATE batches SET status = ? WHERE id = ?', [status.code, id]);
+        final completedAt = status != BatchStatus.completed
+            ? null
+            : from == BatchStatus.completed
+            ? (await tx.get('SELECT completed_at FROM batches WHERE id = ?', [id]))['completed_at']
+            : (nowUtc ?? DateTime.now()).toUtc().toIso8601String();
+        await tx.execute('UPDATE batches SET status = ?, completed_at = ? WHERE id = ?', [status.code, completedAt, id]);
         if (clearsLateFlags(from, status)) {
           await tx.execute('UPDATE orders SET is_late_addition = 0 WHERE batch_id = ? AND is_late_addition = 1', [id]);
         }

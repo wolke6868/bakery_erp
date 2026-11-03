@@ -273,12 +273,24 @@ class _ShoppingRowTile extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        '${i.isPinned ? '📌 ' : ''}${i.name}',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: i.isPinned ? FontWeight.w900 : FontWeight.w600,
-                          fontSize: 18,
-                        ),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (i.isPinned)
+                            const Padding(
+                              padding: EdgeInsets.only(top: 3, right: 4),
+                              child: Icon(Icons.push_pin, size: 18),
+                            ),
+                          Expanded(
+                            child: Text(
+                              i.name,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: i.isPinned ? FontWeight.w900 : FontWeight.w600,
+                                fontSize: 18,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 2),
                       if (item != null)

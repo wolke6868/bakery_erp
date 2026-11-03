@@ -92,6 +92,7 @@ const appSchema = Schema([
     Column.text('status'),
     Column.text('expected_delivery_date'),
     Column.integer('color_index'), // màu đợt (bảng màu lib/core/theme/batch_palette.dart, migration 0008)
+    Column.text('completed_at'), // thời điểm Hoàn thành (UTC; migration 0011 – báo cáo tháng)
     Column.text('note'),
     ..._ts,
   ]),

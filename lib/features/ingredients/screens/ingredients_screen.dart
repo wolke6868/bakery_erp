@@ -60,7 +60,14 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
                 subtitle: i.unitSummary,
                 badges: [
                   if (i.isPinned)
-                    const Text('📌 Nguyên liệu chính', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                    const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.push_pin, size: 14),
+                        SizedBox(width: 2),
+                        Text('Nguyên liệu chính', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                      ],
+                    ),
                   KindChip(i.kind),
                   if (i.isSemi && i.semiComponentCount == 0) const WarningChip('Chưa có công thức'),
                 ],

@@ -91,15 +91,15 @@ void main() {
     await settle(tester);
     expect(tester.takeException(), isNull);
     expect(find.text('Đã mua 0/3 món · 0 đ'), findsOneWidget);
-    expect(find.text('📌 Gạo nếp'), findsOneWidget);
+    expect(find.text('Gạo nếp'), findsOneWidget);
     expect(find.text('còn cần 50 kg'), findsOneWidget); // 100 × 500 g
     expect(find.text('còn cần 12 kg'), findsOneWidget); // 100 × 120 g đậu xanh
     expect(find.text('còn cần 12 xấp'), findsOneWidget); // 600 lá ÷ 50
     // Ghim đứng đầu nhóm Nguyên liệu.
-    expect(tester.getTopLeft(find.text('📌 Gạo nếp')).dy, lessThan(tester.getTopLeft(find.text('Đậu xanh')).dy));
+    expect(tester.getTopLeft(find.text('Gạo nếp')).dy, lessThan(tester.getTopLeft(find.text('Đậu xanh')).dy));
 
     // Bấm Gạo nếp → số lượng điền sẵn 50 → nhập 1.000.000 đ → Lưu.
-    await tapText(tester, '📌 Gạo nếp');
+    await tapText(tester, 'Gạo nếp');
     expect(find.widgetWithText(TextFormField, '50'), findsOneWidget);
     await tester.enterText(find.widgetWithText(TextFormField, 'Tổng tiền *'), '1000000');
     await tester.pump();
@@ -110,7 +110,8 @@ void main() {
 
     // "Thêm món ngoài danh sách" → Gạo nếp (đã mua) → mua thêm 10 kg 200.000 đ → Cộng thêm.
     await tapText(tester, 'Thêm món ngoài danh sách');
-    await tapText(tester, 'Gạo nếp');
+    await tester.tap(find.text('Gạo nếp').last); // dòng trong bảng chọn (nằm trên dòng Cần mua)
+    await settle(tester);
     await tester.enterText(find.widgetWithText(TextFormField, 'Số lượng (kg) *'), '10');
     await tester.enterText(find.widgetWithText(TextFormField, 'Tổng tiền *'), '200000');
     await tester.pump();
@@ -130,7 +131,7 @@ void main() {
     expect(tester.takeException(), isNull);
 
     // Bấm lại Gạo nếp → Xóa.
-    await tapText(tester, '📌 Gạo nếp');
+    await tapText(tester, 'Gạo nếp');
     await tapText(tester, 'Xóa');
     await tester.tap(find.widgetWithText(FilledButton, 'Xóa'));
     await settle(tester);

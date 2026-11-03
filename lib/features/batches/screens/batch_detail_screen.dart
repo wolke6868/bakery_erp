@@ -300,7 +300,7 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
                   'Đơn Treo / Hủy / Đã giao giữ nguyên.\n\n'
                   'Đơn gán vào lúc này sẽ là Chờ giao và được đánh dấu Đơn đặt thêm.',
             BatchStatus.completed =>
-              '${undelivered.isEmpty ? '' : '⚠ Còn ${undelivered.length} đơn chưa Đã giao: ${listCodesShort(undelivered)}.\n'
+              '${undelivered.isEmpty ? '' : 'Còn ${undelivered.length} đơn chưa Đã giao: ${listCodesShort(undelivered)}.\n'
                             'Các đơn này KHÔNG tự chuyển Đã giao.\n\n'}'
                   'Đợt chuyển sang "Hoàn thành" và KHÔNG nhận thêm đơn nữa.\n\n'
                   'Nếu bấm nhầm có thể lùi lại.',

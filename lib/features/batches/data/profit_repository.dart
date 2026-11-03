@@ -3,13 +3,16 @@ import 'package:powersync/powersync.dart' show PowerSyncDatabase;
 import '../../../core/calc/batch_calc.dart';
 import '../../../core/calc/profit_calc.dart';
 import '../../../core/calc/recipe_calc.dart';
+import '../../../core/calc/report_calc.dart';
 import '../../../core/data/app_database.dart';
 import '../../../core/data/calc_data_repository.dart';
+import '../../../core/utils/vn_date.dart';
 import '../../orders/data/order_repository.dart';
 import '../../orders/models/order.dart';
 import '../../purchases/data/purchase_repository.dart';
 import '../../purchases/models/purchase.dart';
 import '../../purchases/models/shopping.dart';
+import '../models/batch.dart';
 
 /// Cơ sở tính giá vốn ở chi tiết Bánh / Topping: công thức + đơn giá lần mua gần nhất.
 class CostBasis {
@@ -95,6 +98,30 @@ class ProfitRepository {
   Stream<Map<String, int>> watchCompletedProfits(String storeId) =>
       _database.onChange(watchedTables).asyncMap((_) => loadCompletedProfits(storeId));
 
+  /// Báo cáo tháng (bước 6.1): MỌI đợt của cửa hàng + lời / lỗ từng đợt (profit_calc) + tháng của đợt.
+  Future<ReportData> loadReport(String storeId) async {
+    final data = await _load(storeId);
+    final rows = await _database.getAll('SELECT * FROM batches WHERE store_id = ?', [storeId]);
+    final batches = {for (final r in rows) r['id'] as String: Batch.fromRow(r)};
+    return ReportData(batches, [
+      for (final b in batches.values)
+        ReportBatch(
+          id: b.id,
+          name: b.name,
+          completed: b.status == BatchStatus.completed,
+          month: monthOfBatch(expectedDate: b.expectedDate, completedAtUtc: b.completedAt),
+          sortDate: b.expectedDate ?? (b.completedAt == null ? null : vnNow(b.completedAt)),
+          profit: data.profitOf(b.id),
+          orders: data.validOrdersOf(b.id),
+        ),
+    ]);
+  }
+
+  /// Tự cập nhật (thêm 'batches' vì tháng phụ thuộc ngày giao / ngày Hoàn thành).
+  /// LƯU Ý: luồng chỉ nghe được 1 lần – nghe trong State.
+  Stream<ReportData> watchReport(String storeId) =>
+      _database.onChange(watchedTables).asyncMap((_) => loadReport(storeId));
+
   /// Công thức + đơn giá lần mua gần nhất (chi tiết Bánh / Topping).
   Future<CostBasis> loadCostBasis(String storeId) async {
     final purchases = await PurchaseRepository(db: db).loadAll(storeId);
@@ -114,6 +141,13 @@ class ProfitRepository {
       _database.onChange(_costTables).asyncMap((_) => loadCostBasis(storeId));
 }
 
+/// Dữ liệu báo cáo: đợt (để hiện chip màu / trạng thái) + đợt đã tính lời / lỗ.
+class ReportData {
+  const ReportData(this.batches, this.items);
+  final Map<String, Batch> batches;
+  final List<ReportBatch> items;
+}
+
 class _StoreData {
   const _StoreData({
     required this.calc,
@@ -129,13 +163,16 @@ class _StoreData {
   final BatchNeeds needs;
   final Map<String, int> expenses;
 
+  /// Đơn HỢP LỆ của đợt.
+  List<ProfitOrder> validOrdersOf(String batchId) => [
+    for (final o in orders)
+      if (o.batchId == batchId && o.status.isValid) profitOrderOf(o),
+  ];
+
   BatchProfit profitOf(String batchId) => calculateBatchProfit(
     calc: calc,
     batchId: batchId,
-    orders: [
-      for (final o in orders)
-        if (o.batchId == batchId && o.status.isValid) profitOrderOf(o),
-    ],
+    orders: validOrdersOf(batchId),
     purchases: purchases,
     need: needs.need,
     otherExpenses: expenses[batchId] ?? 0,

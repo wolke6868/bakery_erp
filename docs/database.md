@@ -49,7 +49,7 @@ Tài liệu này giải thích database chính, viết cho người không chuy�
 - **payments** – Từng lần khách trả tiền: thời điểm trả (`paid_at`), số tiền (luôn > 0, hoàn tiền xử lý ngoài app), tiền mặt/chuyển khoản, ghi chú, người thu (`created_by` + `created_by_name`). Xem 4.14.
 
 ### Đợt bánh & nấu
-- **batches** – Đợt bánh: tên, trạng thái (Lên đơn → Nấu bánh → Đang giao → Hoàn thành), ngày giao dự kiến, ghi chú, màu (`color_index`, xem 4.16).
+- **batches** – Đợt bánh: tên, trạng thái (Lên đơn → Nấu bánh → Đang giao → Hoàn thành), ngày giao dự kiến, ghi chú, màu (`color_index`, xem 4.16), thời điểm Hoàn thành (`completed_at`, xem 4.19).
 - **cooking_rounds** – Các lượt nấu của một Đợt (lượt số mấy, lúc nào).
 - **cooking_round_items** – Mỗi lượt nấu ra bao nhiêu cái của từng loại bánh.
 
@@ -264,3 +264,8 @@ stateDiagram-v2
 - Tiền đi chợ + chi phí khác chia cho Đơn chính / Đặt thêm theo tỷ lệ GVCT từng nhóm (tổng khớp đúng, phần lẻ vào Đơn chính); GVCT = 0 → theo doanh thu.
 - Số liệu là "Tạm tính" cho tới khi đợt Hoàn thành.
 - Giá vốn ước tính ở chi tiết Bánh / Topping dùng đơn giá lần mua gần nhất.
+
+### 4.19 Báo cáo tháng – `batches.completed_at` (migration 0011)
+- `completed_at timestamptz` (null được): app ghi thời điểm khi đợt chuyển sang **Hoàn thành** (bấm lại khi đã Hoàn thành thì giữ), xóa (null) khi lùi khỏi Hoàn thành. Migration điền sẵn cho các đợt đang Hoàn thành bằng `updated_at`.
+- Báo cáo tháng tính doanh thu và lời / lỗ **theo đợt** (cộng kết quả 4.18 của từng đợt). Đợt thuộc tháng của **ngày giao dự kiến**; không có thì theo **ngày Hoàn thành** (đổi sang giờ Việt Nam, UTC+7); chưa có cả hai → nhóm "Chưa xác định tháng".
+- Đợt chưa Hoàn thành vẫn vào báo cáo, ghi "Tạm tính". Không lưu số liệu báo cáo (tính trên máy).

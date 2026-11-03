@@ -1,4 +1,4 @@
-// Test GIỮ LẠI: mục "💰 Lời / lỗ" trong chi tiết đợt (bước 5.3) – màn thật + database PowerSync thật
+// Test GIỮ LẠI: mục "Lời / lỗ" trong chi tiết đợt (bước 5.3) – màn thật + database PowerSync thật
 // ở 390px, chữ 130%: ví dụ bánh tét (90 chính + 10 đặt thêm), bảng 3 cột, Tạm tính, hao hụt từng
 // nguyên liệu, giá vốn mỗi bánh; đợt Hoàn thành → mở sẵn, hết "Tạm tính". Thẻ đợt Hoàn thành ở tab
 // Đợt bánh hiện "Lời X đ" (ProfitRepository.loadCompletedProfits).
@@ -130,7 +130,7 @@ void main() {
     expect(tester.takeException(), isNull);
 
     // Đợt Nấu bánh: mục thu gọn, tiêu đề có số lời.
-    const title = '💰 Lời / lỗ · Lời 11.590.000 đ';
+    const title = 'Lời / lỗ · Lời 11.590.000 đ';
     expect(find.text(title), findsOneWidget);
     expect(find.text('Tạm tính – đợt chưa Hoàn thành'), findsNothing);
     await tapText(tester, title);
@@ -148,13 +148,14 @@ void main() {
 
     // Hao hụt từng nguyên liệu: nếp (ghim) đứng đầu, dư 10 kg = +166.667 đ.
     await tapText(tester, 'Hao hụt từng nguyên liệu');
-    expect(find.text('📌 Gạo nếp\n16.667 đ/kg'), findsOneWidget);
+    expect(find.text('Gạo nếp\n16.667 đ/kg'), findsOneWidget);
+    expect(find.byIcon(Icons.push_pin), findsOneWidget); // ghim = biểu tượng Material, không emoji
     expect(find.text('50 kg'), findsOneWidget);
     expect(find.text('60 kg'), findsOneWidget);
     expect(find.text('+166.667'), findsOneWidget);
     expect(find.text('+5.000'), findsOneWidget); // muối dư 500 g
     expect(
-      tester.getTopLeft(find.text('📌 Gạo nếp\n16.667 đ/kg')).dy,
+      tester.getTopLeft(find.text('Gạo nếp\n16.667 đ/kg')).dy,
       lessThan(tester.getTopLeft(find.textContaining('Dây lạt\n')).dy),
     );
 

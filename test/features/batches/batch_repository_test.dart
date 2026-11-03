@@ -375,4 +375,17 @@ void main() {
     expect(await batches.findSameName('s1', 'đợt tết 1', excludeId: b), isNull);
     expect(await batches.findSameName('s1', 'Đợt Tết 2'), isNull);
   });
+
+  test('completed_at (bước 6.1): ghi khi Hoàn thành, giữ khi bấm lại, xóa khi lùi', () async {
+    final b = await batches.insert(storeId: 's1', name: 'Đợt Tết');
+    final t = DateTime.utc(2026, 1, 31, 17, 30);
+    await batches.setStatus(b, BatchStatus.cooking);
+    expect((await batches.loadBatch(b))!.completedAt, isNull);
+    await batches.setStatus(b, BatchStatus.completed, nowUtc: t);
+    expect((await batches.loadBatch(b))!.completedAt, t);
+    await batches.setStatus(b, BatchStatus.completed, nowUtc: t.add(const Duration(days: 3)));
+    expect((await batches.loadBatch(b))!.completedAt, t); // đã Hoàn thành → giữ thời điểm cũ
+    await batches.setStatus(b, BatchStatus.delivering);
+    expect((await batches.loadBatch(b))!.completedAt, isNull);
+  });
 }

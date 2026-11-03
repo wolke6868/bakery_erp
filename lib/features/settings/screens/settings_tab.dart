@@ -51,6 +51,7 @@ class _SettingsTabState extends State<SettingsTab> {
               onIngredients: () => context.push('/settings/ingredients'),
               onProducts: () => context.push('/settings/products'),
               onToppings: () => context.push('/settings/toppings'),
+              onReports: () => context.push('/settings/reports'),
               onSwitchStore: () => showStoreSwitcher(context, widget.session),
               onAddStore: () => context.push('/stores/add'),
               onLogout: _logout,
@@ -81,6 +82,7 @@ class SettingsView extends StatelessWidget {
     required this.onIngredients,
     required this.onProducts,
     required this.onToppings,
+    required this.onReports,
     required this.onSwitchStore,
     required this.onAddStore,
     required this.onLogout,
@@ -97,6 +99,7 @@ class SettingsView extends StatelessWidget {
   final VoidCallback onIngredients;
   final VoidCallback onProducts;
   final VoidCallback onToppings;
+  final VoidCallback onReports;
   final VoidCallback onSwitchStore;
   final VoidCallback onAddStore;
   final VoidCallback onLogout;
@@ -127,6 +130,15 @@ class SettingsView extends StatelessWidget {
           subtitle: const Text('Giá cộng thêm, dùng cho mọi bánh'),
           trailing: const Icon(Icons.chevron_right),
           onTap: onToppings,
+        ),
+        const Divider(),
+        const _SectionHeader('Báo cáo'),
+        ListTile(
+          leading: const Icon(Icons.bar_chart),
+          title: const Text('Báo cáo tháng'),
+          subtitle: const Text('Doanh thu, lời / lỗ, bánh bán chạy'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: onReports,
         ),
         const Divider(),
         const _SectionHeader('Cửa hàng'),

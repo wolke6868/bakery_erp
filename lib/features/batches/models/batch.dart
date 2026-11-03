@@ -14,6 +14,7 @@ class Batch {
     this.note,
     this.createdAt,
     this.colorIndex,
+    this.completedAt,
   });
 
   factory Batch.fromRow(Map<String, dynamic> r) => Batch(
@@ -25,6 +26,7 @@ class Batch {
     note: r['note'] as String?,
     createdAt: r['created_at'] as String?,
     colorIndex: r['color_index'] as int?,
+    completedAt: parseTimestamp(r['completed_at'] as String?),
   );
 
   final String id;
@@ -42,6 +44,9 @@ class Batch {
   /// "Thứ Bảy, 24/10" hoặc null.
   /// Chỉ số màu đã lưu (batches.color_index); null = đợt cũ chưa chọn màu.
   final int? colorIndex;
+
+  /// Thời điểm chuyển "Hoàn thành" (UTC; null = chưa Hoàn thành / đợt cũ trước migration 0011).
+  final DateTime? completedAt;
 
   /// Màu đang dùng: màu đã lưu, hoặc màu suy ra ổn định từ id (lib/core/theme/batch_palette.dart).
   int get effectiveColor => effectiveColorIndex(id, colorIndex, paletteSize: batchPalette.length);

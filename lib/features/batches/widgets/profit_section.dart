@@ -6,6 +6,7 @@ import '../../../core/utils/vn_date.dart';
 import '../../../core/utils/vn_number.dart';
 import '../../../core/widgets/collapsible_section.dart';
 import '../../../core/widgets/striped_table.dart';
+import '../../../core/widgets/warning_box.dart';
 
 /// Số tiền trong bảng (không kèm " đ" cho gọn; tiêu đề cột ghi đơn vị).
 String _m(int v) => formatVnNumber(v, maxDecimals: 0);
@@ -50,7 +51,7 @@ class ProfitSection extends StatelessWidget {
     final p = profit;
     return CollapsibleSection(
       icon: Icons.savings_outlined,
-      title: p == null ? '💰 Lời / lỗ' : '💰 Lời / lỗ · ${profitLabel(p.total.profit)}',
+      title: p == null ? 'Lời / lỗ' : 'Lời / lỗ · ${profitLabel(p.total.profit)}',
       initiallyExpanded: completed,
       children: p == null ? const [LinearProgressIndicator()] : _content(context, p),
     );
@@ -150,23 +151,7 @@ class ProfitSection extends StatelessWidget {
       for (final i in p.issues) i.message,
     ];
     if (lines.isEmpty) return const [];
-    return [
-      Container(
-        margin: const EdgeInsets.only(top: 8),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: Colors.amber.shade100, borderRadius: BorderRadius.circular(12)),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final l in lines)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Text('⚠ $l', style: TextStyle(color: Colors.brown.shade900)),
-              ),
-          ],
-        ),
-      ),
-    ];
+    return [WarningBox(lines)];
   }
 
   Widget _wasteTable(BuildContext context, BatchProfit p) {
@@ -190,7 +175,7 @@ class ProfitSection extends StatelessWidget {
       rows: [
         for (final r in rows)
           [
-            '${r.ingredient.isPinned ? '📌 ' : ''}${r.ingredient.name}\n${priceText(r)}',
+            '${r.ingredient.name}\n${priceText(r)}',
             _qty(r.ingredient, r.neededBase),
             _qty(r.ingredient, r.boughtBase),
             r.diff == null ? '?' : '${r.diff! > 0 ? '+' : ''}${_m(r.diff!)}',
@@ -199,6 +184,10 @@ class ProfitSection extends StatelessWidget {
       boldRows: {
         for (var i = 0; i < rows.length; i++)
           if (rows[i].ingredient.isPinned) i,
+      },
+      rowIcons: {
+        for (var i = 0; i < rows.length; i++)
+          if (rows[i].ingredient.isPinned) i: Icons.push_pin,
       },
     );
   }
