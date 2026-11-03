@@ -20,6 +20,8 @@ import '../../features/orders/screens/orders_tab.dart';
 import '../../features/products/screens/product_detail_screen.dart';
 import '../../features/products/screens/product_form_screen.dart';
 import '../../features/products/screens/products_screen.dart';
+import '../../features/purchases/screens/purchases_screen.dart';
+import '../../features/purchases/screens/shopping_screen.dart';
 import '../../features/settings/screens/settings_tab.dart';
 import '../../features/stores/data/store_session.dart';
 import '../../features/toppings/screens/topping_detail_screen.dart';
@@ -269,6 +271,17 @@ GoRouter createRouter(AuthRepository auth, StoreSession session) {
       GoRoute(
         path: '/stores/create',
         builder: (context, state) => CreateStoreScreen(session: session),
+      ),
+      // Phiếu đi chợ (bước 5.1) – mở toàn màn hình (ngoài khung tab).
+      GoRoute(
+        path: '/purchases',
+        builder: (context, state) => PurchasesScreen(session: session),
+        routes: [
+          GoRoute(
+            path: ':id',
+            builder: (context, state) => ShoppingScreen(purchaseId: state.pathParameters['id']!),
+          ),
+        ],
       ),
       GoRoute(path: '/stores/join', builder: (context, state) => const JoinStoreScreen()),
       GoRoute(

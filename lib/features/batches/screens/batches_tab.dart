@@ -54,7 +54,21 @@ class _BatchesTabState extends State<BatchesTab> {
           }
           return ListView(
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 96),
-            children: [for (final status in BatchStatus.values) ..._group(context, status, batches)],
+            children: [
+              // Danh sách phiếu đi chợ (bước 5.1).
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () => context.push('/purchases'),
+                    icon: const Icon(Icons.receipt_long_outlined),
+                    label: const Text('Phiếu đi chợ'),
+                  ),
+                ),
+              ),
+              for (final status in BatchStatus.values) ..._group(context, status, batches),
+            ],
           );
         },
       ),

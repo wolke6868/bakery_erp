@@ -20,6 +20,9 @@ import '../../orders/models/order.dart';
 import '../../../core/widgets/striped_table.dart';
 import '../../orders/widgets/order_labels.dart';
 import '../data/batch_repository.dart';
+import '../../purchases/data/purchase_repository.dart';
+import '../../purchases/models/shopping.dart';
+import '../../purchases/widgets/batch_pick_sheet.dart';
 import '../data/cooking_repository.dart';
 import '../models/batch.dart';
 import '../models/cooking_round.dart';
@@ -67,6 +70,90 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
   StreamSubscription<List<CookingRound>>? _cookingSub;
   List<CookingRound>? _rounds;
 
+  // Đi chợ của đợt (bước 5.1) – NGHE 1 LẦN trong State (cần storeId → bắt đầu khi có dữ liệu đợt).
+  StreamSubscription<BatchShopping>? _shopSub;
+  BatchShopping? _shopping;
+
+  void _watchShopping(String storeId) {
+    if (_shopSub != null) return;
+    _shopSub = const PurchaseRepository().watchBatchShopping(widget.batchId, storeId).listen((s) {
+      if (mounted) setState(() => _shopping = s);
+    });
+  }
+
+  /// Mục "Đi chợ (N phiếu)" + nút "🛒 Đi chợ" / hộp nhắc "Còn thiếu N món" + "Đi chợ bổ sung".
+  List<Widget> _shoppingSection(BuildContext context, Batch batch) {
+    _watchShopping(batch.storeId);
+    final theme = Theme.of(context);
+    final shop = _shopping;
+    final open = batch.status != BatchStatus.completed;
+    return [
+      if (shop != null && shop.shares.isNotEmpty && shop.missingCount > 0)
+        Container(
+          margin: const EdgeInsets.only(top: 12),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: Colors.amber.shade100, borderRadius: BorderRadius.circular(12)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Còn thiếu ${shop.missingCount} món nguyên liệu',
+                style: TextStyle(color: Colors.brown.shade900, fontWeight: FontWeight.w800, fontSize: 16),
+              ),
+              Text('Ví dụ có đơn đặt thêm sau khi đã đi chợ.', style: TextStyle(color: Colors.brown.shade900)),
+              if (open) ...[
+                const SizedBox(height: 8),
+                FilledButton.icon(
+                  onPressed: () => startShopping(context, batch, onlyThisBatch: true),
+                  icon: const Icon(Icons.add_shopping_cart),
+                  label: const Text('Đi chợ bổ sung'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      CollapsibleSection(
+        key: const ValueKey('batch_shopping'),
+        icon: Icons.shopping_cart_outlined,
+        title: 'Đi chợ',
+        count: shop?.shares.length ?? 0,
+        children: [
+          if (shop == null)
+            const LinearProgressIndicator()
+          else if (shop.shares.isEmpty)
+            Text('Chưa có phiếu đi chợ nào cho đợt này.', style: TextStyle(color: theme.colorScheme.onSurfaceVariant))
+          else ...[
+            for (final s in shop.shares)
+              Card(
+                margin: const EdgeInsets.only(bottom: 6),
+                child: ListTile(
+                  minTileHeight: 56,
+                  leading: const Icon(Icons.receipt_long_outlined),
+                  title: Text(s.purchase.purchasedAtText, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(
+                    '${s.purchase.items.length} món · phiếu ${formatVnd(s.purchase.total)}'
+                    '${s.purchase.batchIds.length > 1 ? ' (chung ${s.purchase.batchIds.length} đợt)' : ''}',
+                  ),
+                  trailing: Text(
+                    formatVnd(s.amount),
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                  ),
+                  onTap: () => context.push('/purchases/${s.purchase.id}'),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                'Tiền đi chợ chia cho đợt này: ${formatVnd(shop.total)}',
+                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ],
+      ),
+    ];
+  }
+
   @override
   void initState() {
     super.initState();
@@ -79,6 +166,7 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
   void dispose() {
     _calcSub?.cancel();
     _cookingSub?.cancel();
+    _shopSub?.cancel();
     super.dispose();
   }
 
@@ -604,6 +692,19 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
               label: Text('Lùi về "${previous.label}"'),
             ),
           ),
+        // ---- 🛒 Đi chợ (đợt chưa Hoàn thành, mọi chế độ) ----
+        if (batch.status != BatchStatus.completed)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => startShopping(context, batch),
+                icon: const Icon(Icons.shopping_cart_outlined),
+                label: const Text('Đi chợ'),
+              ),
+            ),
+          ),
 
         // ---- Đơn trong đợt ----
         // Đợt "Đang giao" / "Hoàn thành": CHẾ ĐỘ GIAO BÁNH (bước 3.6d); trạng thái khác: danh sách đơn.
@@ -716,6 +817,8 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
         else if (!cookingMode)
           ..._cookingInfo(context, data),
 
+        // ---- Đi chợ (N phiếu) + nhắc còn thiếu ----
+        ..._shoppingSection(context, batch),
         // ---- Tổng tiền (ẩn ở chế độ nấu bánh) ----
         if (!cookingMode) ...[
           const SectionTitle('Tổng tiền đơn hợp lệ'),

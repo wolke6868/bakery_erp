@@ -85,6 +85,11 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
   - Trả dư: đỏ nhạt – "Dư X đ".
   - Trạng thái ĐƠN chỉ hiện bằng nhãn nhỏ (OrderLabels; Mới không nhãn). Đơn Hủy: chữ mờ + gạch ngang. Đơn đặt thêm: vạch cam dọc bên trái + nhãn cam (không nền cam). Dòng nhóm theo khách: màu + số tiền theo thanh toán CỘNG DỒN các đơn (hợp lệ) trong nhóm. Màu / số tiền tự đổi ngay khi ghi nhận / sửa / xóa lần trả (OrderRepository.watchedTables có 'payments').
 - CHI TIẾT ĐỢT – LỌC NHANH (bước 3.6c): hàng chip Tất cả / Mới / Chờ giao / Đã giao / Treo / Hủy (BatchOrderFilter, countBatchOrderFilters trong batch_calc), mỗi chip có số đơn, chip 0 đơn hiện mờ. Lọc CHỈ ảnh hưởng danh sách đơn, KHÔNG ảnh hưởng các bảng tổng. Lựa chọn nhớ trên máy (local_prefs).
+- ĐI CHỢ – PHIẾU ĐI CHỢ (bước 5.1): bảng purchases / purchase_items / purchase_batches có sẵn (không migration). Bộ tính thuần: lib/core/calc/purchase_calc.dart (splitPurchaseLine, allocatePurchases, remainingToBuy, suggestPurchaseQuantity, unitPrice) – MỌI chỗ chia tiền / lượng phiếu cho đợt, còn cần mua, gợi ý số lượng PHẢI dùng bộ này. Danh sách Cần mua: lib/features/purchases/models/shopping.dart (BatchNeeds – lượng cần theo đợt bằng recipe_calc, chỉ đơn hợp lệ, bán thành phẩm đã bung; buildShoppingList; buildBatchShopping). Dữ liệu: lib/features/purchases/data/purchase_repository.dart (mỗi thao tác 1 transaction; mỗi nguyên liệu 1 dòng / phiếu; lưu purchase_factor LÚC MUA). Test: test/core/calc/purchase_calc_test.dart (có ví dụ bánh tét), test/features/purchases/purchase_repository_test.dart, shopping_screen_test.dart (390px, chữ 130%).
+  - Bắt đầu: nút "Đi chợ" trong chi tiết đợt (đợt chưa Hoàn thành, mọi chế độ) → chọn đợt gắn phiếu (mặc định đợt đang mở, thêm được đợt chưa Hoàn thành khác – chip màu đợt) → tạo phiếu (ngày = bây giờ) → màn đi chợ (route /purchases/<id>).
+  - Màn đi chợ (lib/features/purchases/screens/shopping_screen.dart): chip các đợt, "Đã mua X/Y món · Z đ"; Cần mua nhóm Nguyên liệu (ghim đứng đầu, in đậm) rồi Vật tư, KHÔNG có bán thành phẩm; mỗi dòng "còn cần {gợi ý} {đơn vị mua}" / "Đủ" / "✓ Đã mua 60 kg · 1.000.000 đ (≈ 16.667 đ/kg)". Bấm dòng → bảng nhập (lib/features/purchases/widgets/purchase_item_sheet.dart): số lượng điền sẵn gợi ý, tổng tiền (VnNumberField), "≈ đơn giá/đơn vị". Bấm lại dòng đã mua → sửa (thay số) / Mua thêm (cộng dồn) / Xóa. "+ Thêm món ngoài danh sách" (Nguyên liệu / Vật tư đang dùng): món đã có dòng → hỏi "Cộng thêm" / "Thay số cũ". Đổi ngày / ghi chú phiếu. Chữ to, nút ≥ 48px.
+  - Danh sách phiếu: nút "Phiếu đi chợ" đầu tab Đợt bánh → /purchases (mới nhất trước: ngày, chip đợt, số món, tổng tiền); menu sửa các đợt của phiếu (không gắn MỚI được đợt Hoàn thành; phiếu ≥ 1 đợt) / xóa phiếu (xóa dòng mua + liên kết đợt trong 1 transaction).
+  - Chi tiết đợt: mục thu gọn "Đi chợ (N)" liệt kê phiếu gắn đợt + tiền đã chia cho đợt này; đã có phiếu mà còn món chưa đủ (ví dụ đơn đặt thêm sau khi đi chợ) → hộp nhắc "Còn thiếu N món nguyên liệu" + nút "Đi chợ bổ sung" (phiếu mới chỉ gắn đợt này). Dữ liệu nghe 1 lần trong State.
 - CHI TIẾT ĐỢT – CHẾ ĐỘ NẤU BÁNH (bước 4.1): đợt "Nấu bánh" ĐỔI BỐ CỤC (giống cách chế độ giao bánh làm); "Lên đơn" giữ bố cục cũ, không có phần lượt nấu. Bảng cooking_rounds / cooking_round_items có sẵn (không migration). Logic thuần: lib/core/calc/cooking_calc.dart (cookedByProduct, cookingRows, CookingRow.missing / isSurplus, CookingProgress, sortCookingRows, nextRoundNo, validateCookedQuantities); dữ liệu: lib/features/batches/data/cooking_repository.dart (watchByBatch – NGHE 1 LẦN trong State; save thêm / sửa lượt trong 1 transaction, round_no tự tăng, dòng 0 không lưu; delete kèm dòng); form: lib/features/batches/screens/cooking_round_form_screen.dart. Test: test/core/calc/cooking_calc_test.dart, test/features/batches/cooking_repository_test.dart, cooking_mode_test.dart (390px, chữ 130%).
   - Bảng "Bánh cần nấu" (chỉ đơn hợp lệ, Chính / Thêm / Tổng) thêm cột "Đã nấu" và "Còn thiếu" (= Tổng − Đã nấu; âm → "Dư N" màu xanh); cột số chia theo tỷ lệ để không tràn. Chưa có lượt nấu → ẩn 2 cột, hiện dòng nhỏ "Chưa ghi số đã nấu (không bắt buộc)". Sắp xếp theo tên / số lượng như cũ.
   - Tiến độ ước chừng "Đã nấu ~X/Y bánh" + thanh tiến độ (chỉ khi đã có lượt): X = Σ min(đã nấu, cần nấu) từng loại – nấu dư 1 loại không bù loại khác.
@@ -221,6 +226,12 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
 - Không theo dõi tồn kho. Mua dư vẫn tính hết vào chi phí Đợt, hiển thị riêng dòng "Hao hụt / dư" = tiền mua − giá vốn theo công thức.
 - Chi phí khác của Đợt: người dùng tự nhập tên + số tiền.
 - Lời/lỗ Đợt = doanh thu đơn hợp lệ − tiền đi chợ − chi phí khác. Tách 3 dòng: Đơn chính / Đơn đặt thêm / Tổng (chi phí chia theo giá vốn công thức của từng nhóm).
+- QUYẾT ĐỊNH ĐÃ CHỐT – GIAI ĐOẠN 5 (đi chợ & lời lỗ):
+  - Doanh thu đợt = tổng giá trị đơn HỢP LỆ (kể cả chưa thu), hiện kèm Đã thu / Còn phải thu.
+  - Đi chợ: mở danh sách Cần mua, mua món nào bấm món đó nhập số lượng (ĐƠN VỊ MUA) + tổng tiền. Chạy được offline.
+  - Số lượng gợi ý = lượng còn cần quy ra đơn vị mua, LÀM TRÒN LÊN (50,2 kg → 51 kg; 7,3 bó → 8 bó), sửa được.
+  - Phiếu gắn nhiều đợt: lượng và tiền của MỖI nguyên liệu chia cho các đợt theo tỷ lệ lượng nguyên liệu đó mỗi đợt cần (theo công thức, chỉ đơn hợp lệ); không đợt nào cần → chia đều. Tiền chia theo phần dư lớn nhất để tổng khớp đúng.
+  - Mua dư tính hết vào chi phí (không theo dõi tồn kho). "Còn cần mua" của 1 nhóm đợt = cần − đã mua đã chia cho các đợt đó (mọi phiếu); ≤ 0 → "Đủ".
 
 ### 4.7 Báo cáo & chia sẻ
 - Báo cáo tháng: doanh thu, lợi nhuận, bánh bán chạy.
@@ -242,10 +253,14 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
    - 3.5 Thanh toán ✅ XONG (đã chạy 0009).
    - 3.6 Trạng thái đơn (Treo / Hủy / Đã giao, xóa đơn) ✅ XONG (đã chạy 0010). 3.6b Trạng thái đơn đi theo đợt ✅ XONG. 3.6c Sửa trang trắng chi tiết đợt + lọc nhanh + màu dòng theo thanh toán + bỏ mã đơn trên dòng ✅ XONG. 3.6d Chế độ giao bánh ✅ XONG.
    - 3.7 Test tổng Giai đoạn 3 ✅ XONG.
-4. Nấu bánh ✅ XONG PHẦN CODE
+4. Nấu bánh ✅ HOÀN THÀNH
    - 4.1 Chế độ nấu bánh trong chi tiết đợt (Bánh cần nấu + Đã nấu / Còn thiếu, lượt nấu tùy chọn) ✅ XONG (đã test; nút khung thu gọn dùng chung).
-   - ← ĐANG LÀM 4.2: test tổng Giai đoạn 4 trên điện thoại (chế độ nấu bánh + giao bánh + nút thu gọn, offline, nhiều máy).
-5. Đi chợ + lời lỗ
+   - 4.2 Test tổng Giai đoạn 4 ✅ XONG.
+5. Đi chợ + lời lỗ ← ĐANG LÀM
+   - 5.1 Phiếu đi chợ ← xong phần code, chờ test.
+   - 5.2 Chi phí khác.
+   - 5.3 Giá vốn & Lời/lỗ.
+   - 5.4 Test tổng Giai đoạn 5.
 6. Báo cáo + chia sẻ Zalo
 7. Kiểm thử + đưa web lên mạng
 8. (Tùy chọn) Lên đơn từ tin nhắn Zalo
