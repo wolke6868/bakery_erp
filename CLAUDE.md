@@ -201,12 +201,13 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
    ✅ HOÀN THÀNH (khung 4 tab, đã dọn bản thử, đã chạy 0003, đã test điện thoại thật).
 2. Danh mục ✅ XONG PHẦN CODE (2.1 Khách hàng, 2.2 Nguyên liệu, 2.3 Bánh + công thức, 2.3b Vật tư + bán thành phẩm + bộ tính công thức, 2.4 Topping, ô số VnNumberField).
    ← ĐANG LÀM bước 2.5: test tổng Giai đoạn 2 trên điện thoại.
-3. Đơn hàng + Đợt bánh + thanh toán (đổi lộ trình: Đợt là trung tâm) ← ĐANG LÀM
+3. Đơn hàng + Đợt bánh + thanh toán (đổi lộ trình: Đợt là trung tâm) ✅ XONG PHẦN CODE (migration 0006–0010 đã chạy).
    - 3.2 Tạo / sửa đơn ✅ XONG (đã test, đã chạy 0006).
    - 3.3 Đợt bánh cơ bản ✅ XONG. 3.3b Khách có nhiều đơn ✅ XONG. 3.3c Tạo đơn ngay trong Đợt ✅ XONG. 3.3d Gọn bảng + Nguyên liệu chính (ghim) ✅ XONG (đã chạy 0007).
    - 3.4 Danh sách đơn (mặc định nhóm theo Đợt + nhóm "Chưa gán đợt") + màu đợt ✅ XONG (đã chạy 0008).
    - 3.5 Thanh toán ✅ XONG (đã chạy 0009).
-   - 3.6 Trạng thái đơn (Treo / Hủy / Đã giao, xóa đơn) ← xong phần code, chờ test (cần chạy 0010). Sau đó: test tổng Giai đoạn 3.
+   - 3.6 Trạng thái đơn (Treo / Hủy / Đã giao, xóa đơn) ✅ XONG (đã chạy 0010).
+   - ← ĐANG LÀM 3.7: test tổng Giai đoạn 3 trên điện thoại (Đơn hàng + Đợt bánh + Thanh toán + Trạng thái đơn, offline, nhiều máy).
 4. Lượt nấu + bảng "Còn thiếu" + giao bánh
 5. Đi chợ + lời lỗ
 6. Báo cáo + chia sẻ Zalo

@@ -1,8 +1,17 @@
 # Database của Bakery ERP
 
 Tài liệu này giải thích database chính, viết cho người không chuyên code.
-- File tạo database: `supabase/migrations/0001_init_schema.sql`
-- File đồng bộ PowerSync: `powersync/sync-streams.yaml`
+- File tạo database: `supabase/migrations/0001_init_schema.sql`, các thay đổi sau đó: `0002` … `0010` (cùng thư mục, chạy theo thứ tự số).
+- File đồng bộ PowerSync: `powersync/sync-streams.yaml` (dùng `SELECT *` nên cột mới tự đồng bộ, không cần deploy lại khi chỉ thêm cột).
+- Schema trên máy (PowerSync): `lib/core/data/app_schema.dart` – thêm cột trên server thì phải thêm ở đây.
+
+| Migration | Thay đổi |
+|---|---|
+| 0006 | `orders.due_time` – giờ hẹn |
+| 0007 | `ingredients.is_pinned` – Nguyên liệu chính (ghim) |
+| 0008 | `batches.color_index` – màu đợt |
+| 0009 | `payments.created_by`, `payments.created_by_name` – người thu tiền |
+| 0010 | `orders.delivered_at` – thời điểm giao; `orders.status_note` – lý do Treo / Hủy |
 
 ## 1. Quy ước chung
 
@@ -26,7 +35,7 @@ Tài liệu này giải thích database chính, viết cho người không chuy�
 
 ### Danh mục
 - **customers** – Khách hàng: tên, SĐT, địa chỉ, ghi chú.
-- **ingredients** – Nguyên liệu, gồm 3 loại (cột `kind`): **Nguyên liệu** (`raw`), **Vật tư** (`packaging`: lá chuối, dây buộc, hộp…), **Bán thành phẩm** (`semi`: nếp xào, nhân đậu…). Nguyên liệu / Vật tư có 2 đơn vị: đơn vị gốc dùng trong công thức (g, ml, quả) và đơn vị khi mua (kg, hộp), kèm hệ số quy đổi (1 kg = 1000 g). Bán thành phẩm không mua ngoài chợ nên không có đơn vị mua / hệ số, thay vào đó có `batch_yield` = 1 mẻ ra bao nhiêu (theo đơn vị gốc).
+- **ingredients** – Nguyên liệu, gồm 3 loại (cột `kind`): **Nguyên liệu** (`raw`), **Vật tư** (`packaging`: lá chuối, dây buộc, hộp…), **Bán thành phẩm** (`semi`: nếp xào, nhân đậu…). Nguyên liệu / Vật tư có 2 đơn vị: đơn vị gốc dùng trong công thức (g, ml, quả) và đơn vị khi mua (kg, hộp), kèm hệ số quy đổi (1 kg = 1000 g). Bán thành phẩm không mua ngoài chợ nên không có đơn vị mua / hệ số, thay vào đó có `batch_yield` = 1 mẻ ra bao nhiêu (theo đơn vị gốc). `is_pinned` = Nguyên liệu chính (xem 4.15).
 - **semi_components** – Công thức 1 MẺ của bán thành phẩm: cần bao nhiêu nguyên liệu / vật tư (theo đơn vị gốc của từng thứ). Chỉ 1 cấp: thành phần không được là bán thành phẩm, không được là chính nó.
 - **products** – Bánh: tên, giá bán, mô tả.
 - **product_ingredients** – Công thức: 1 cái bánh cần bao nhiêu nguyên liệu (tính theo đơn vị gốc).
@@ -34,13 +43,13 @@ Tài liệu này giải thích database chính, viết cho người không chuy�
 - **topping_ingredients** – Công thức của topping: 1 phần topping tốn bao nhiêu nguyên liệu.
 
 ### Đơn hàng
-- **orders** – Đơn hàng: mã đơn `DH-YYMMDD-XXX`, khách, Đợt (có thể chưa có), trạng thái, giao/tự lấy, địa chỉ giao, người giao, ngày hẹn, cờ "đơn đặt thêm", người tạo.
+- **orders** – Đơn hàng: mã đơn `DH-YYMMDD-XXX`, khách, Đợt (có thể chưa có), trạng thái, giao/tự lấy, địa chỉ giao, người giao, ngày hẹn (`due_date`) + giờ hẹn (`due_time`, "HH:mm" giờ Việt Nam), ghi chú, cờ "đơn đặt thêm", người tạo (`created_by` + `created_by_name`), thời điểm giao (`delivered_at`), lý do Treo / Hủy (`status_note`).
 - **order_items** – Các dòng bánh trong đơn: bánh gốc, tên + giá lúc đặt (giá sửa được), số lượng, ghi chú.
 - **order_item_toppings** – Topping của từng dòng bánh: tên + giá lúc đặt, số phần cho mỗi bánh.
-- **payments** – Từng lần khách trả tiền: ngày, số tiền (luôn > 0, hoàn tiền xử lý ngoài app), tiền mặt/chuyển khoản.
+- **payments** – Từng lần khách trả tiền: thời điểm trả (`paid_at`), số tiền (luôn > 0, hoàn tiền xử lý ngoài app), tiền mặt/chuyển khoản, ghi chú, người thu (`created_by` + `created_by_name`). Xem 4.14.
 
 ### Đợt bánh & nấu
-- **batches** – Đợt bánh: tên, trạng thái (Lên đơn → Nấu bánh → Đang giao → Hoàn thành), ngày giao dự kiến.
+- **batches** – Đợt bánh: tên, trạng thái (Lên đơn → Nấu bánh → Đang giao → Hoàn thành), ngày giao dự kiến, ghi chú, màu (`color_index`, xem 4.16).
 - **cooking_rounds** – Các lượt nấu của một Đợt (lượt số mấy, lúc nào).
 - **cooking_round_items** – Mỗi lượt nấu ra bao nhiêu cái của từng loại bánh.
 
@@ -110,7 +119,7 @@ erDiagram
 - Bảng con tham chiếu cha bằng cặp (mã cha, `store_id`). Database tự chặn trường hợp lỗi như "dòng bánh của cửa hàng A nằm trong đơn của cửa hàng B".
 
 ### 4.5 Xóa
-- **Xóa đơn** thì tự xóa theo dòng bánh, topping và các lần trả tiền.
+- **Xóa đơn** thì tự xóa theo dòng bánh, topping và các lần trả tiền (server cascade). Nhưng **app chỉ cho xóa đơn chưa có lần trả nào** (kiểm tra lại trong transaction); đơn đã có thanh toán thì phải **Hủy** thay vì xóa. App xóa dòng bánh + topping + đơn trong 1 transaction.
 - **Xóa phiếu đi chợ** thì tự xóa các dòng mua và liên kết Đợt.
 - **Xóa Đợt** thì tự xóa lượt nấu, chi phí khác và liên kết phiếu. Nhưng nếu Đợt **còn đơn** thì không cho xóa: phải chuyển đơn ra trước.
 - **Danh mục đang được dùng** (bánh đã có trong đơn, nguyên liệu đã có trong công thức hoặc phiếu mua, khách đã có đơn) thì không cho xóa. Hãy dùng "ngừng dùng" (`is_active = false`).
@@ -119,12 +128,20 @@ erDiagram
 ### 4.6 Không lưu những gì tính được
 - **Tổng tiền đơn** = Σ dòng bánh × (giá bánh + Σ giá topping × số phần) — app tự tính. Ví dụ: dòng 3 bánh, mỗi bánh 2 phần topping X → tiền topping = giá X × 2 × 3.
 - **Đơn hợp lệ** = đơn KHÔNG ở trạng thái Treo (`on_hold`) hoặc Hủy (`cancelled`). Chỉ đơn hợp lệ được tính vào Cần mua, Còn thiếu, doanh thu, lời/lỗ.
-- **Trạng thái thanh toán** (Chưa trả / Đã cọc / Đã trả đủ): app so tổng đã trả với tổng tiền đơn.
+- **Trạng thái thanh toán** (Chưa trả / Đã cọc / Đã trả đủ / Trả dư): app so tổng đã trả với tổng tiền đơn (xem 4.14).
 - **Bảng "Còn thiếu", "Cần mua", lời/lỗ, chia tiền phiếu theo Đợt**: app tự tính từ dữ liệu.
 - Lý do: lưu sẵn những con số này rất dễ bị lệch khi nhiều máy sửa offline cùng lúc.
 
-### 4.7 Cờ "Đơn đặt thêm"
-- App tự bật `is_late_addition` khi thêm đơn vào Đợt đang ở trạng thái Nấu bánh / Đang giao / Hoàn thành. Việc này làm trên máy để chạy được khi offline.
+### 4.7 Cờ "Đơn đặt thêm" (`orders.is_late_addition`)
+- App tính cờ **lúc gán** đơn vào Đợt, trên máy (chạy được khi offline):
+  - gán vào Đợt đang **Lên đơn** → `false` (đơn chính);
+  - gán vào Đợt đang **Nấu bánh / Đang giao** → `true` (đơn đặt thêm);
+  - Đợt **Hoàn thành** không nhận đơn;
+  - bỏ đơn khỏi Đợt → `false`; chuyển sang Đợt khác → tính lại theo Đợt mới; sửa đơn mà không đổi Đợt → giữ cờ cũ.
+- Đổi trạng thái Đợt KHÔNG đổi cờ, **trừ một trường hợp**: lùi Nấu bánh → Lên đơn thì MỌI đơn của Đợt thành đơn chính (1 transaction). Bấm "Bắt đầu nấu" lại thì chỉ đơn gán sau đó mới là đặt thêm.
+- Người dùng đổi tay được từng đơn (Đổi thành đơn chính / đơn đặt thêm) trong chi tiết Đợt.
+- Đổi trạng thái ĐƠN (Treo / Hủy / Khôi phục…) không đổi cờ và không đổi gán Đợt.
+- Bộ tính: `lib/core/calc/batch_calc.dart` (`lateAdditionFor`, `clearsLateFlags`).
 
 ### 4.8 Bảo mật (RLS)
 - Hàm `is_approved_member(store_id)` trả lời câu hỏi "người đang đăng nhập có phải thành viên **đã duyệt** của cửa hàng này không".
@@ -163,7 +180,7 @@ stateDiagram-v2
 
 ### 4.11 Thay đổi bị server từ chối
 - Khi đồng bộ, nếu server từ chối một thay đổi (sai dữ liệu, xóa danh mục đang dùng, không có quyền…), app **không được bỏ qua im lặng**.
-- App phải ghi thay đổi đó vào một bảng chỉ lưu trên máy (local-only), và hiện cảnh báo cho người dùng biết thay đổi nào bị từ chối và vì sao. Sẽ làm ở bước kết nối app.
+- App phải ghi thay đổi đó vào một bảng chỉ lưu trên máy (local-only), và hiện cảnh báo cho người dùng biết thay đổi nào bị từ chối và vì sao. Đã làm: bảng chỉ lưu trên máy `sync_rejections`, hiện trong mục "Thay đổi không lưu được".
 - Giao diện phải chặn trước các thao tác chắc chắn bị từ chối, ví dụ xóa danh mục đang được dùng thì gợi ý "Ngừng dùng".
 
 ### 4.12 Loại nguyên liệu và bán thành phẩm (migration 0005)
@@ -180,3 +197,45 @@ stateDiagram-v2
   - `BK004` – đổi loại nguyên liệu làm sai dữ liệu đang có (ví dụ đang là thành phần của bán thành phẩm khác mà đổi thành bán thành phẩm).
 - **Xóa bán thành phẩm** thì xóa luôn công thức mẻ của nó (cascade). Thành phần đang nằm trong công thức mẻ thì không xóa được.
 - `quantity` và `batch_yield` là `numeric(12,3)` trên server, đổi sang số thực khi đồng bộ (như 4.1).
+
+### 4.13 Trạng thái đơn và giờ hẹn (migration 0006, 0010)
+- **Giờ hẹn** `due_time`: chữ "HH:mm" theo giờ Việt Nam (00:00 – 23:59, database kiểm tra dạng). Không bắt buộc; có giờ thì phải có ngày hẹn.
+- **Chuyển trạng thái** chỉ theo bảng dưới (app chỉ hiện nút hợp lệ, kiểm tra lại trong transaction vì trạng thái có thể vừa đổi ở máy khác). Bảng nằm trong hàm thuần `lib/core/calc/order_status_flow.dart`.
+
+```mermaid
+stateDiagram-v2
+  [*] --> new: tạo đơn
+  new --> awaiting_delivery: Chuyển Chờ giao
+  new --> on_hold: Treo
+  new --> cancelled: Hủy
+  awaiting_delivery --> delivered: Đã giao
+  awaiting_delivery --> on_hold: Treo
+  awaiting_delivery --> cancelled: Hủy
+  awaiting_delivery --> new: Về Mới
+  delivered --> awaiting_delivery: Hoàn tác
+  on_hold --> new: Mở lại
+  on_hold --> cancelled: Hủy
+  cancelled --> new: Khôi phục
+```
+
+- `delivered_at`: ghi khi chuyển "Đã giao" (mặc định bây giờ, sửa được), xóa khi Hoàn tác. Lưu UTC, hiển thị giờ Việt Nam.
+- `status_note`: lý do Treo / Hủy (không bắt buộc); trạng thái khác thì xóa.
+- **Đơn hợp lệ** = không Treo / Hủy. Đơn Treo / Hủy KHÔNG tính vào mọi tổng (số bánh, tiền, còn phải thu, nguyên liệu); trong Đợt vẫn giữ gán Đợt, hiện mờ ở cuối.
+- **Sửa đơn**: Mới / Chờ giao / Treo. Đã giao / Đã hủy chỉ xem.
+
+### 4.14 Thanh toán (migration 0009)
+- Mỗi lần trả lưu **người thu** (`created_by` mặc định `auth.uid()`, `created_by_name` lưu sẵn tên để hiện khi offline). Sửa lần trả không đổi người thu ban đầu.
+- **Trạng thái thanh toán** (app tự tính, không lưu): Chưa trả (đã trả = 0) / Đã cọc (0 < đã trả < tổng) / Đã trả đủ (= tổng) / Trả dư (> tổng – cảnh báo, không chặn). Đơn 0 đ chưa trả gì = Đã trả đủ.
+- **Chặn**: số tiền phải > 0 và không vượt số còn lại (khi sửa: số còn lại + chính số tiền đang sửa); không ghi tiền MỚI vào đơn Đã hủy (sửa / xóa lần trả cũ vẫn được). App chặn trước, rồi kiểm tra lại trong transaction. Hoàn tiền là nghiệp vụ ngoài app.
+- Trả dư vẫn có thể xảy ra (2 máy offline cùng thu, hoặc sửa đơn làm tổng giảm) → app hiện cảnh báo đỏ, người dùng hoàn tiền ngoài app rồi sửa lại lần trả.
+- **Còn phải thu** của đơn = tổng − đã trả, nhưng = 0 với đơn Treo / Hủy và khi trả dư. "Đã thu" thì tính mọi đơn (tiền thật đã nhận).
+- Bộ tính: `lib/core/calc/order_calc.dart` (`paymentStatusOf`, `depositAmount` – cọc theo %, làm tròn lên 1.000 đ, `maxPayment`, `validatePaymentAmount`).
+
+### 4.15 Nguyên liệu chính – ghim (migration 0007)
+- `ingredients.is_pinned` (mặc định `false`): chỉ có ý nghĩa với Nguyên liệu / Vật tư (app để `false` cho Bán thành phẩm).
+- Chỉ ảnh hưởng hiển thị: trong mọi bảng tổng nguyên liệu (Nguyên liệu dự kiến của Đợt, Thử tính, sau này Đi chợ / Báo cáo) nguyên liệu ghim đứng đầu và in đậm, còn lại theo tên tiếng Việt.
+
+### 4.16 Màu đợt (migration 0008)
+- `batches.color_index`: số thứ tự màu trong bảng màu pastel của app (`lib/core/theme/batch_palette.dart`), null được.
+- Người dùng KHÔNG chọn màu. Tạo đợt mới: app chọn ngẫu nhiên 1 màu chưa được dùng bởi các Đợt chưa Hoàn thành; hết màu trống thì ngẫu nhiên trong các màu ít dùng nhất.
+- Đợt cũ `color_index` null: app hiện màu suy ra ổn định từ `id` (không ghi vào database, kể cả khi sửa Đợt).
