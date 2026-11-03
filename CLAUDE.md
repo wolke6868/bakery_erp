@@ -253,6 +253,9 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
 ### 4.7 Báo cáo & chia sẻ
 - Báo cáo tháng: doanh thu, lợi nhuận, bánh bán chạy.
 - Chia sẻ thông tin đơn và danh sách đi chợ qua Zalo (dạng chữ hoặc ảnh, qua menu chia sẻ của máy).
+- QUYẾT ĐỊNH ĐÃ CHỐT – GIAI ĐOẠN 6:
+  - KHÔNG làm Sổ thu tiền.
+  - Chia sẻ DẠNG CHỮ qua menu chia sẻ của máy (miễn phí, KHÔNG dùng API Zalo): đơn hàng, Cần mua, danh sách giao.
 
 ## 5. Giao diện chính (4 tab)
 Đơn hàng | Đợt bánh | Khách hàng | Menu & Cài đặt (bánh, nguyên liệu, công thức, topping, cửa hàng, thành viên).
@@ -273,12 +276,15 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
 4. Nấu bánh ✅ HOÀN THÀNH
    - 4.1 Chế độ nấu bánh trong chi tiết đợt (Bánh cần nấu + Đã nấu / Còn thiếu, lượt nấu tùy chọn) ✅ XONG (đã test; nút khung thu gọn dùng chung).
    - 4.2 Test tổng Giai đoạn 4 ✅ XONG.
-5. Đi chợ + lời lỗ ✅ XONG PHẦN CODE
+5. Đi chợ + lời lỗ ✅ HOÀN THÀNH
    - 5.1 Phiếu đi chợ ✅ XONG (đã test).
    - 5.2 Chi phí khác ✅ XONG (đã test).
    - 5.3 Giá vốn & Lời/lỗ ✅ XONG (đã test).
-   - 5.4 Test tổng Giai đoạn 5 ← ĐANG LÀM.
-6. Báo cáo + chia sẻ Zalo
+   - 5.4 Test tổng Giai đoạn 5 ✅ XONG.
+6. Báo cáo + chia sẻ Zalo ← ĐANG LÀM
+   - 6.1 Báo cáo tháng.
+   - 6.2 Chia sẻ dạng chữ qua Zalo (đơn hàng, Cần mua, danh sách giao).
+   - 6.3 Test tổng Giai đoạn 6.
 7. Kiểm thử + đưa web lên mạng
 8. (Tùy chọn) Lên đơn từ tin nhắn Zalo
 
