@@ -95,6 +95,10 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
   - Chi tiết đợt: mục thu gọn "Chi phí khác (N) · tổng X đ" ở MỌI trạng thái đợt (kể cả Hoàn thành, chế độ nấu / giao). Bấm dòng → sửa / xóa (có xác nhận). Nút "Thêm chi phí" / "Chia cho nhiều đợt".
   - Thêm / sửa: tên + số tiền (VnNumberField, > 0). Nút tên chọn nhanh: Gas, Củi, Công nấu, Túi/hộp đựng, Xe chở, Điện nước + tên cửa hàng đã dùng (bỏ trùng không phân biệt hoa thường, bỏ hậu tố "(chia N đợt)") + "Khác…" để gõ tên mới – ô "Tên chi phí" (QuickPickField) ở trên cùng, gợi ý mờ "Gõ tên chi phí, hoặc chọn nhanh bên dưới", tự focus khi thêm mới (cả bảng Chia cho nhiều đợt).
   - Chia cho nhiều đợt: tên + tổng tiền, chọn đợt (chip màu đợt; mặc định đợt đang mở; chọn được đợt Hoàn thành), chia theo SỐ BÁNH đơn hợp lệ mỗi đợt (mọi đợt 0 bánh → chia đều), xem trước từng đợt. Lưu = 1 dòng MỖI đợt tên "Gas (chia 2 đợt)" trong 1 transaction (phần 0 đ không tạo dòng). Tổng các phần KHỚP ĐÚNG: mỗi phần làm tròn xuống, phần lẻ dồn vào đợt nhiều bánh nhất (bằng nhau → đợt đứng trước).
+- GIÁ VỐN & LỜI / LỖ (bước 5.3, không migration): hàm thuần lib/core/calc/profit_calc.dart (calculateBatchProfit, BatchProfit, ProfitColumn, IngredientCost, UnitCostRow, latestUnitPrices, estimateUnitCost, costOf, splitMainLate, PriceSource) – MỌI chỗ tính giá vốn / lời lỗ / hao hụt PHẢI dùng bộ này (dùng recipe_calc + purchase_calc + order_calc). Nạp dữ liệu: lib/features/batches/data/profit_repository.dart (watchBatchProfit, watchCompletedProfits, watchCostBasis – NGHE 1 LẦN trong State; watchedTables = phiếu đi chợ + đơn + thanh toán + công thức + batch_expenses). Test: test/core/calc/profit_calc_test.dart (ví dụ bánh tét), test/features/batches/profit_section_test.dart (390px, chữ 130%).
+  - Chi tiết đợt: mục thu gọn "💰 Lời / lỗ · Lời X đ" (ProfitSection, lib/features/batches/widgets/profit_section.dart) ở MỌI trạng thái; đợt Hoàn thành → MỞ SẴN + đặt TRÊN CÙNG (ngay dưới thẻ đợt); chưa Hoàn thành → nhãn "Tạm tính". Bảng sọc Đơn chính / Đặt thêm / Tổng (không có đơn đặt thêm → chỉ cột Tổng): Doanh thu, Tiền đi chợ, Chi phí khác, Lời / lỗ (in đậm, xanh lá lời / đỏ lỗ); Đã thu / Còn phải thu; Giá vốn theo công thức + "Hao hụt / dư" kèm giải thích; mục "Hao hụt từng nguyên liệu" (Nguyên liệu · đơn giá / Cần / Đã mua / Chênh – ghim đứng đầu in đậm, lượng theo đơn vị mua); mục "Giá vốn mỗi bánh" (Bánh / Giá bán / Vốn NL / Lãi gộp (%); topping: Giá cộng thêm / Vốn NL/phần). Hộp cảnh báo: Chưa có giá, giá tạm (kèm ngày phiếu), bánh chưa có công thức, lỗi bán thành phẩm.
+  - Chi tiết Bánh / Topping: dòng "Giá vốn ước tính ≈ X đ/bánh (đ/phần) · lãi gộp Y đ (Z%)" theo đơn giá lần mua GẦN NHẤT (UnitCostLine, lib/features/products/widgets/unit_cost_line.dart); thiếu giá → "thiếu giá N nguyên liệu (tên…)"; bánh chưa có công thức → ghi rõ; topping không công thức = chỉ cộng tiền (vốn 0).
+  - Tab Đợt bánh: thẻ đợt Hoàn thành hiện "Lời X đ" (xanh) / "Lỗ X đ" (đỏ).
 - CHI TIẾT ĐỢT – CHẾ ĐỘ NẤU BÁNH (bước 4.1): đợt "Nấu bánh" ĐỔI BỐ CỤC (giống cách chế độ giao bánh làm); "Lên đơn" giữ bố cục cũ, không có phần lượt nấu. Bảng cooking_rounds / cooking_round_items có sẵn (không migration). Logic thuần: lib/core/calc/cooking_calc.dart (cookedByProduct, cookingRows, CookingRow.missing / isSurplus, CookingProgress, sortCookingRows, nextRoundNo, validateCookedQuantities); dữ liệu: lib/features/batches/data/cooking_repository.dart (watchByBatch – NGHE 1 LẦN trong State; save thêm / sửa lượt trong 1 transaction, round_no tự tăng, dòng 0 không lưu; delete kèm dòng); form: lib/features/batches/screens/cooking_round_form_screen.dart. Test: test/core/calc/cooking_calc_test.dart, test/features/batches/cooking_repository_test.dart, cooking_mode_test.dart (390px, chữ 130%).
   - Bảng "Bánh cần nấu" (chỉ đơn hợp lệ, Chính / Thêm / Tổng) thêm cột "Đã nấu" và "Còn thiếu" (= Tổng − Đã nấu; âm → "Dư N" màu xanh); cột số chia theo tỷ lệ để không tràn. Chưa có lượt nấu → ẩn 2 cột, hiện dòng nhỏ "Chưa ghi số đã nấu (không bắt buộc)". Sắp xếp theo tên / số lượng như cũ.
   - Tiến độ ước chừng "Đã nấu ~X/Y bánh" + thanh tiến độ (chỉ khi đã có lượt): X = Σ min(đã nấu, cần nấu) từng loại – nấu dư 1 loại không bù loại khác.
@@ -237,6 +241,14 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
   - Số lượng gợi ý = lượng còn cần quy ra đơn vị mua, LÀM TRÒN LÊN (50,2 kg → 51 kg; 7,3 bó → 8 bó), sửa được.
   - Phiếu gắn nhiều đợt: lượng và tiền của MỖI nguyên liệu chia cho các đợt theo tỷ lệ lượng nguyên liệu đó mỗi đợt cần (theo công thức, chỉ đơn hợp lệ); không đợt nào cần → chia đều. Tiền chia theo phần dư lớn nhất để tổng khớp đúng.
   - Mua dư tính hết vào chi phí (không theo dõi tồn kho). "Còn cần mua" của 1 nhóm đợt = cần − đã mua đã chia cho các đợt đó (mọi phiếu); ≤ 0 → "Đủ".
+- QUYẾT ĐỊNH ĐÃ CHỐT – GIÁ VỐN & LỜI / LỖ (bước 5.3):
+  - Doanh thu đợt = tổng giá trị đơn HỢP LỆ (tách Đơn chính / Đơn đặt thêm), hiện kèm Đã thu / Còn phải thu.
+  - Lời / lỗ đợt = Doanh thu − Tiền đi chợ đã chia cho đợt − Chi phí khác của đợt.
+  - Giá vốn công thức (GVCT) của đợt = Σ lượng nguyên liệu cần theo công thức (bánh + topping, bung bán thành phẩm, chỉ đơn hợp lệ) × đơn giá thực tế.
+  - Đơn giá thực tế của 1 nguyên liệu cho 1 đợt = tiền đi chợ đã chia cho đợt ÷ lượng đã chia cho đợt (theo đơn vị gốc). Chưa mua cho đợt này → đơn giá lần mua gần nhất của cửa hàng ("giá tạm từ phiếu ngày …"). Chưa từng mua → "Chưa có giá" (liệt kê, KHÔNG tính bằng 0 im lặng).
+  - Hao hụt / dư = Tiền đi chợ đã chia − GVCT (dương = mua dư; âm = mua thiếu so với công thức).
+  - Tiền đi chợ + Chi phí khác chia cho Đơn chính / Đặt thêm theo tỷ lệ GVCT từng nhóm (tổng khớp đúng, phần lẻ dồn vào Đơn chính); GVCT = 0 → chia theo doanh thu.
+  - "Tạm tính" cho tới khi đợt Hoàn thành.
 
 ### 4.7 Báo cáo & chia sẻ
 - Báo cáo tháng: doanh thu, lợi nhuận, bánh bán chạy.
@@ -263,8 +275,8 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
    - 4.2 Test tổng Giai đoạn 4 ✅ XONG.
 5. Đi chợ + lời lỗ ← ĐANG LÀM
    - 5.1 Phiếu đi chợ ✅ XONG (đã test).
-   - 5.2 Chi phí khác ← xong phần code, chờ test.
-   - 5.3 Giá vốn & Lời/lỗ.
+   - 5.2 Chi phí khác ✅ XONG (đã test).
+   - 5.3 Giá vốn & Lời/lỗ ← xong phần code, chờ test.
    - 5.4 Test tổng Giai đoạn 5.
 6. Báo cáo + chia sẻ Zalo
 7. Kiểm thử + đưa web lên mạng

@@ -7,6 +7,7 @@ import '../data/product_repository.dart';
 import '../models/product.dart';
 import '../widgets/product_recipe_editor.dart';
 import '../widgets/recipe_section.dart';
+import '../widgets/unit_cost_line.dart';
 
 /// Chi tiết bánh: giá, mô tả, "Công thức cho 1 bánh" (thêm / sửa / sao chép / thử tính),
 /// Ngừng dùng / Dùng lại, Xóa (chỉ khi chưa có trong đơn nào).
@@ -120,6 +121,12 @@ class ProductDetailScreen extends StatelessWidget {
         ],
         const SizedBox(height: 8),
         InfoRow(icon: Icons.sell, label: 'Giá bán', value: product.priceText),
+        UnitCostLine(
+          key: ValueKey('cost_${product.id}'),
+          storeId: storeId,
+          productId: product.id,
+          price: product.price,
+        ),
         InfoRow(icon: Icons.notes, label: 'Mô tả', value: product.description),
         const SectionTitle('Công thức cho 1 bánh'),
         RecipeSection(

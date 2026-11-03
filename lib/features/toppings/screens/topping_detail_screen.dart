@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/widgets/catalog/catalog_widgets.dart';
+import '../../products/widgets/unit_cost_line.dart';
 import '../../products/widgets/recipe_section.dart';
 import '../data/topping_repository.dart';
 import '../models/topping.dart';
@@ -127,6 +128,12 @@ class ToppingDetailScreen extends StatelessWidget {
         ],
         const SizedBox(height: 8),
         InfoRow(icon: Icons.sell, label: 'Giá cộng thêm (cho 1 phần)', value: topping.priceText),
+        UnitCostLine(
+          key: ValueKey('cost_${topping.id}'),
+          storeId: topping.storeId,
+          toppingId: topping.id,
+          price: topping.price,
+        ),
         InfoRow(
           icon: Icons.cake_outlined,
           label: 'Dùng cho',

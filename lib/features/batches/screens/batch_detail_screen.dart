@@ -9,6 +9,7 @@ import '../../../core/calc/recipe_calc.dart';
 import '../../../core/data/calc_data_repository.dart';
 import '../../../core/platform/local_prefs.dart';
 import '../../../core/calc/order_calc.dart';
+import '../../../core/calc/profit_calc.dart';
 import '../../../core/theme/payment_palette.dart';
 import '../../../core/utils/vn_number.dart';
 import '../../../core/widgets/catalog/catalog_widgets.dart';
@@ -25,11 +26,13 @@ import '../../purchases/models/shopping.dart';
 import '../../purchases/widgets/batch_pick_sheet.dart';
 import '../data/cooking_repository.dart';
 import '../data/expense_repository.dart';
+import '../data/profit_repository.dart';
 import '../models/batch.dart';
 import '../models/cooking_round.dart';
 import '../widgets/batch_chips.dart';
 import '../widgets/delivery_board_view.dart';
 import '../widgets/expense_sheets.dart';
+import '../widgets/profit_section.dart';
 import 'assign_orders_screen.dart';
 import 'cooking_round_form_screen.dart';
 
@@ -156,6 +159,20 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
     ];
   }
 
+  // Lời / lỗ của đợt (bước 5.3) – NGHE 1 LẦN trong State (cần storeId → bắt đầu khi có dữ liệu đợt).
+  StreamSubscription<BatchProfit>? _profitSub;
+  BatchProfit? _profit;
+
+  /// Mục "💰 Lời / lỗ": có ở MỌI trạng thái; đợt Hoàn thành → mở sẵn + đặt lên trên cùng (khóa theo
+  /// trạng thái Hoàn thành để tự mở khi vừa Hoàn thành).
+  Widget _profitSection(Batch batch) {
+    _profitSub ??= const ProfitRepository().watchBatchProfit(widget.batchId, batch.storeId).listen((p) {
+      if (mounted) setState(() => _profit = p);
+    });
+    final completed = batch.status == BatchStatus.completed;
+    return ProfitSection(key: ValueKey('batch_profit_$completed'), profit: _profit, completed: completed);
+  }
+
   // Chi phí khác của đợt (bước 5.2) – NGHE 1 LẦN trong State.
   StreamSubscription<List<BatchExpense>>? _expenseSub;
   List<BatchExpense>? _expenses;
@@ -227,6 +244,7 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
     _cookingSub?.cancel();
     _shopSub?.cancel();
     _expenseSub?.cancel();
+    _profitSub?.cancel();
     super.dispose();
   }
 
@@ -733,6 +751,7 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
             ],
           ),
         ),
+        if (batch.status == BatchStatus.completed) _profitSection(batch),
         const SizedBox(height: 12),
         if (next != null)
           SizedBox(
@@ -881,6 +900,8 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
         ..._shoppingSection(context, batch),
         // ---- Chi phí khác (mọi trạng thái) ----
         _expenseSection(context, batch),
+        // ---- Lời / lỗ (đợt chưa Hoàn thành: ở đây; Hoàn thành: trên cùng) ----
+        if (batch.status != BatchStatus.completed) _profitSection(batch),
         // ---- Tổng tiền (ẩn ở chế độ nấu bánh) ----
         if (!cookingMode) ...[
           const SectionTitle('Tổng tiền đơn hợp lệ'),

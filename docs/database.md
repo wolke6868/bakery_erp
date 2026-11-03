@@ -253,3 +253,14 @@ stateDiagram-v2
 - **Thẻ giao** = các đơn hợp lệ của 1 khách cùng hình thức nhận (gom khi hiển thị, KHÔNG gộp dữ liệu đơn). Tiến độ "Đã giao X/Y đơn · Đã thu A / B đ" chỉ tính đơn hợp lệ.
 - **Đã giao** cả thẻ: mọi đơn **Chờ giao** của thẻ → Đã giao, ghi cùng `delivered_at`, trong 1 transaction (đơn ở trạng thái khác bỏ qua). **Hoàn tác giao** cả thẻ: các đơn Đã giao → Chờ giao, xóa `delivered_at`, 1 transaction. Đều đi qua bảng chuyển trạng thái ở 4.13.
 - Còn nợ khi bấm Đã giao → app hỏi trước (ghi nhận thanh toán / vẫn giao); KHÔNG tự ghi tiền.
+
+### 4.18 Giá vốn & lời / lỗ (bước 5.3 – không đổi cấu trúc database)
+- KHÔNG lưu giá vốn, hao hụt hay lời / lỗ (theo 4.6): app tự tính từ đơn hàng, công thức, `purchase_items` / `purchase_batches` và `batch_expenses` (hàm thuần `lib/core/calc/profit_calc.dart`).
+- **Doanh thu đợt** = tổng giá trị đơn hợp lệ (tách Đơn chính / Đơn đặt thêm theo `orders.is_late_addition`), kèm Đã thu / Còn phải thu.
+- **Lời / lỗ đợt** = Doanh thu − Tiền đi chợ đã chia cho đợt − Chi phí khác của đợt.
+- **Đơn giá thực tế** (cho 1 đơn vị gốc) của 1 nguyên liệu cho 1 đợt = tiền đi chợ đã chia cho đợt ÷ lượng gốc đã chia cho đợt (phiếu chung nhiều đợt chia theo lượng cần – xem 4.2 và quy tắc đi chợ). Chưa mua cho đợt → đơn giá lần mua gần nhất của cửa hàng (`purchases.purchased_at` mới nhất, "giá tạm"). Chưa từng mua → "Chưa có giá": liệt kê cảnh báo, không tính bằng 0 im lặng.
+- **Giá vốn công thức (GVCT)** = Σ lượng cần theo công thức (bánh + topping, bung bán thành phẩm, chỉ đơn hợp lệ) × đơn giá thực tế.
+- **Hao hụt / dư** = Tiền đi chợ đã chia − GVCT (dương = mua dư, âm = mua thiếu so với công thức). Không theo dõi tồn kho.
+- Tiền đi chợ + chi phí khác chia cho Đơn chính / Đặt thêm theo tỷ lệ GVCT từng nhóm (tổng khớp đúng, phần lẻ vào Đơn chính); GVCT = 0 → theo doanh thu.
+- Số liệu là "Tạm tính" cho tới khi đợt Hoàn thành.
+- Giá vốn ước tính ở chi tiết Bánh / Topping dùng đơn giá lần mua gần nhất.

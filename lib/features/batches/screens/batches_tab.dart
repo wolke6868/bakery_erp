@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -7,8 +9,10 @@ import '../../../core/widgets/catalog/catalog_widgets.dart';
 import '../../../core/widgets/collapsible_section.dart';
 import '../../stores/data/store_session.dart';
 import '../data/batch_repository.dart';
+import '../data/profit_repository.dart';
 import '../models/batch.dart';
 import '../widgets/batch_chips.dart';
+import '../widgets/profit_section.dart';
 
 /// Tab Đợt bánh: danh sách đợt nhóm theo trạng thái
 /// (Lên đơn → Nấu bánh → Đang giao → Hoàn thành; nhóm Hoàn thành thu gọn mặc định).
@@ -27,11 +31,25 @@ class _BatchesTabState extends State<BatchesTab> {
   String? _storeId;
   Stream<List<BatchWithOrders>>? _stream;
   bool _showCompleted = false;
+  StreamSubscription<Map<String, int>>? _profitSub;
+  Map<String, int> _profits = const {};
+
+  @override
+  void dispose() {
+    _profitSub?.cancel();
+    super.dispose();
+  }
 
   Stream<List<BatchWithOrders>> _streamFor(String storeId) {
     if (storeId != _storeId || _stream == null) {
       _storeId = storeId;
       _stream = _repo.watchAll(storeId);
+      // Lời / lỗ các đợt Hoàn thành (bước 5.3) – NGHE 1 LẦN trong State, nghe lại khi đổi cửa hàng.
+      _profitSub?.cancel();
+      _profits = const {};
+      _profitSub = const ProfitRepository().watchCompletedProfits(storeId).listen((p) {
+        if (mounted) setState(() => _profits = p);
+      });
     }
     return _stream!;
   }
@@ -111,16 +129,19 @@ class _BatchesTabState extends State<BatchesTab> {
         for (final b in items)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: _BatchCard(data: b),
+            child: _BatchCard(data: b, profit: _profits[b.batch.id]),
           ),
     ];
   }
 }
 
 class _BatchCard extends StatelessWidget {
-  const _BatchCard({required this.data});
+  const _BatchCard({required this.data, this.profit});
 
   final BatchWithOrders data;
+
+  /// Lời / lỗ (chỉ đợt Hoàn thành; null = chưa tính xong).
+  final int? profit;
 
   @override
   Widget build(BuildContext context) {
@@ -168,6 +189,19 @@ class _BatchCard extends StatelessWidget {
                   Text(formatVnd(s.revenue), style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                 ],
               ),
+              if (batch.status == BatchStatus.completed && profit != null) ...[
+                const SizedBox(height: 4),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    profitLabel(profit!),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: profitColor(profit!),
+                    ),
+                  ),
+                ),
+              ],
               if (s.lateOrders > 0) ...[
                 const SizedBox(height: 6),
                 LateAdditionChip(label: '${s.lateOrders} đơn đặt thêm'),
