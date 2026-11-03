@@ -24,10 +24,12 @@ import '../../purchases/data/purchase_repository.dart';
 import '../../purchases/models/shopping.dart';
 import '../../purchases/widgets/batch_pick_sheet.dart';
 import '../data/cooking_repository.dart';
+import '../data/expense_repository.dart';
 import '../models/batch.dart';
 import '../models/cooking_round.dart';
 import '../widgets/batch_chips.dart';
 import '../widgets/delivery_board_view.dart';
+import '../widgets/expense_sheets.dart';
 import 'assign_orders_screen.dart';
 import 'cooking_round_form_screen.dart';
 
@@ -154,9 +156,66 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
     ];
   }
 
+  // Chi phí khác của đợt (bước 5.2) – NGHE 1 LẦN trong State.
+  StreamSubscription<List<BatchExpense>>? _expenseSub;
+  List<BatchExpense>? _expenses;
+
+  /// Mục thu gọn "Chi phí khác (N) · tổng X đ" – có ở MỌI trạng thái đợt (kể cả Hoàn thành).
+  Widget _expenseSection(BuildContext context, Batch batch) {
+    final theme = Theme.of(context);
+    final list = _expenses;
+    final total = (list ?? const <BatchExpense>[]).fold(0, (sum, e) => sum + e.amount);
+    return CollapsibleSection(
+      key: const ValueKey('batch_expenses'),
+      icon: Icons.payments_outlined,
+      title: 'Chi phí khác · tổng ${formatVnd(total)}',
+      count: list?.length ?? 0,
+      children: [
+        if (list == null)
+          const LinearProgressIndicator()
+        else if (list.isEmpty)
+          Text(
+            'Chưa có chi phí khác (gas, củi, công nấu…).',
+            style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+          )
+        else
+          for (final e in list)
+            Card(
+              margin: const EdgeInsets.only(bottom: 6),
+              child: ListTile(
+                minTileHeight: 56,
+                title: Text(e.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                trailing: Text(formatVnd(e.amount), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                onTap: () => showExpenseSheet(context, batch: batch, existing: e),
+              ),
+            ),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed: () => showExpenseSheet(context, batch: batch),
+              icon: const Icon(Icons.add),
+              label: const Text('Thêm chi phí'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => showSplitExpenseSheet(context, batch: batch),
+              icon: const Icon(Icons.call_split),
+              label: const Text('Chia cho nhiều đợt'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
   @override
   void initState() {
     super.initState();
+    _expenseSub = const ExpenseRepository().watchByBatch(widget.batchId).listen((list) {
+      if (mounted) setState(() => _expenses = list);
+    });
     _cookingSub = const CookingRepository().watchByBatch(widget.batchId).listen((rounds) {
       if (mounted) setState(() => _rounds = rounds);
     });
@@ -167,6 +226,7 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
     _calcSub?.cancel();
     _cookingSub?.cancel();
     _shopSub?.cancel();
+    _expenseSub?.cancel();
     super.dispose();
   }
 
@@ -819,6 +879,8 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
 
         // ---- Đi chợ (N phiếu) + nhắc còn thiếu ----
         ..._shoppingSection(context, batch),
+        // ---- Chi phí khác (mọi trạng thái) ----
+        _expenseSection(context, batch),
         // ---- Tổng tiền (ẩn ở chế độ nấu bánh) ----
         if (!cookingMode) ...[
           const SectionTitle('Tổng tiền đơn hợp lệ'),
