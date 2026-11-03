@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/calc/batch_calc.dart';
+import '../../../core/calc/cooking_calc.dart';
 import '../../../core/calc/recipe_calc.dart';
 import '../../../core/data/calc_data_repository.dart';
 import '../../../core/platform/local_prefs.dart';
@@ -18,10 +19,13 @@ import '../../orders/models/order.dart';
 import '../../../core/widgets/striped_table.dart';
 import '../../orders/widgets/order_labels.dart';
 import '../data/batch_repository.dart';
+import '../data/cooking_repository.dart';
 import '../models/batch.dart';
+import '../models/cooking_round.dart';
 import '../widgets/batch_chips.dart';
 import '../widgets/delivery_board_view.dart';
 import 'assign_orders_screen.dart';
+import 'cooking_round_form_screen.dart';
 
 /// Chi tiết đợt: thông tin + đổi trạng thái, đơn trong đợt, bánh cần nấu,
 /// nguyên liệu dự kiến, tổng tiền, xóa đợt.
@@ -58,10 +62,43 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
     });
   }
 
+  // Lượt nấu của đợt (bước 4.1) – cũng NGHE 1 LẦN trong State, giữ bản mới nhất.
+  StreamSubscription<List<CookingRound>>? _cookingSub;
+  List<CookingRound>? _rounds;
+
+  @override
+  void initState() {
+    super.initState();
+    _cookingSub = const CookingRepository().watchByBatch(widget.batchId).listen((rounds) {
+      if (mounted) setState(() => _rounds = rounds);
+    });
+  }
+
   @override
   void dispose() {
     _calcSub?.cancel();
+    _cookingSub?.cancel();
     super.dispose();
+  }
+
+  /// Mở form ghi số đã nấu (thêm lượt / sửa lượt [round]).
+  Future<void> _openCookingForm(BatchWithOrders data, List<CookingRow> rows, {CookingRound? round}) async {
+    final lines = [
+      for (final r in rows)
+        if (r.total > 0 || (round?.items.any((i) => i.productId == r.productId) ?? false))
+          CookingFormLine(productId: r.productId, name: r.name, missing: r.missing),
+    ];
+    final saved = await showCookingRoundForm(
+      context,
+      batchId: data.batch.id,
+      storeId: data.batch.storeId,
+      lines: lines,
+      round: round,
+    );
+    if (saved == true && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(round == null ? 'Đã ghi số đã nấu' : 'Đã lưu lượt ${round.roundNo}')));
+    }
   }
 
   Future<void> _changeStatus(BatchWithOrders data, BatchStatus to, {required bool back}) async {
@@ -317,17 +354,81 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
     );
   }
 
-  /// "Bánh cần nấu" + "Nguyên liệu dự kiến" (chế độ giao bánh: nằm trong "Xem thông tin nấu").
-  List<Widget> _cookingInfo(BuildContext context, BatchWithOrders data) {
+  /// "Bánh cần nấu" + topping + "Nguyên liệu dự kiến".
+  /// [showCooked]: có phần nấu bánh (bước 4.1) – cột Đã nấu / Còn thiếu + tiến độ (khi đã có lượt),
+  /// nút "+ Ghi số đã nấu", danh sách lượt ([roundsReadOnly]: chỉ xem, ví dụ đợt Hoàn thành).
+  /// [collapseExtras]: topping + nguyên liệu THU GỌN mặc định (chế độ nấu bánh).
+  List<Widget> _cookingInfo(
+    BuildContext context,
+    BatchWithOrders data, {
+    bool showCooked = false,
+    bool roundsReadOnly = false,
+    bool collapseExtras = false,
+  }) {
     final theme = Theme.of(context);
+    final muted = TextStyle(color: theme.colorScheme.onSurfaceVariant);
     final batch = data.batch;
     final s = data.summary;
     final valid = data.orders.where((o) => o.status.isValid);
+    final rounds = showCooked ? (_rounds ?? const <CookingRound>[]) : const <CookingRound>[];
+    final hasRounds = rounds.isNotEmpty;
+    final cookedItems = rounds.expand((r) => r.cookedItems).toList();
+    final rows = cookingRows(
+      s.products,
+      cookedByProduct(cookedItems),
+      names: {for (final i in cookedItems) i.productId: i.name ?? ''},
+    );
+    final progress = CookingProgress.of(rows);
+
+    final toppingTable = _SplitTable(firstHeader: 'Topping (phần)', rows: sortCounts(s.toppings, _countSort));
+    final requirements = Builder(
+      builder: (context) {
+        _watchCalc(batch.storeId);
+        final calc = _calc;
+        if (calc == null) return const LinearProgressIndicator();
+        return _Requirements(data: calc, orders: valid.toList());
+      },
+    );
+    Widget collapsible(String key, String title, List<Widget> children) => ExpansionTile(
+      key: ValueKey(key),
+      tilePadding: EdgeInsets.zero,
+      childrenPadding: const EdgeInsets.only(bottom: 8),
+      shape: const Border(),
+      collapsedShape: const Border(),
+      title: Text(title, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+      children: children,
+    );
+
     return [
+      // ---- Tiến độ ước chừng (chỉ khi đã có lượt nấu) ----
+      if (hasRounds) ...[
+        const SizedBox(height: 12),
+        Card(
+          margin: EdgeInsets.zero,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Đã nấu ~${formatVnNumber(progress.cooked)}/${formatVnNumber(progress.needed)} bánh',
+                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(value: progress.ratio, minHeight: 10),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+
       // ---- Bánh cần nấu ----
       const SectionTitle('Bánh cần nấu'),
-      if (s.products.isEmpty)
-        Text('Chưa có bánh nào.', style: TextStyle(color: theme.colorScheme.onSurfaceVariant))
+      if (rows.isEmpty)
+        Text('Chưa có bánh nào.', style: muted)
       else ...[
         Wrap(
           spacing: 8,
@@ -338,23 +439,118 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
           ],
         ),
         const SizedBox(height: 8),
-        _SplitTable(firstHeader: 'Bánh', rows: sortCounts(s.products, _countSort)),
+        if (hasRounds)
+          _CookingTable(rows: sortCookingRows(rows, _countSort))
+        else
+          _SplitTable(firstHeader: 'Bánh', rows: sortCounts(s.products, _countSort)),
+        if (showCooked && !hasRounds)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('Chưa ghi số đã nấu (không bắt buộc)', style: muted.copyWith(fontStyle: FontStyle.italic)),
+          ),
       ],
-      if (s.toppings.isNotEmpty) ...[
+      if (showCooked && !roundsReadOnly && s.products.isNotEmpty) ...[
         const SizedBox(height: 12),
-        _SplitTable(firstHeader: 'Topping (phần)', rows: sortCounts(s.toppings, _countSort)),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: () => _openCookingForm(data, rows),
+            icon: const Icon(Icons.add),
+            label: const Text('Ghi số đã nấu'),
+          ),
+        ),
       ],
 
+      // ---- Các lượt nấu (mới nhất trước) ----
+      if (hasRounds) ...[
+        const SectionTitle('Các lượt nấu'),
+        for (final r in rounds)
+          Card(
+            margin: const EdgeInsets.only(bottom: 6),
+            child: ListTile(
+              minTileHeight: 56,
+              leading: const Icon(Icons.soup_kitchen_outlined),
+              title: Text(r.summary),
+              subtitle: (r.note?.isNotEmpty ?? false) ? Text(r.note!) : null,
+              trailing: roundsReadOnly ? null : const Icon(Icons.edit_outlined, size: 18),
+              onTap: roundsReadOnly ? null : () => _openCookingForm(data, rows, round: r),
+            ),
+          ),
+      ],
+
+      // ---- Topping ----
+      if (s.toppings.isNotEmpty)
+        if (collapseExtras)
+          collapsible('cooking_toppings', 'Topping (${s.toppings.length} loại)', [toppingTable])
+        else ...[
+          const SizedBox(height: 12),
+          toppingTable,
+        ],
+
       // ---- Nguyên liệu dự kiến ----
-      const SectionTitle('Nguyên liệu dự kiến'),
-      Builder(
-        builder: (context) {
-          _watchCalc(batch.storeId);
-          final calc = _calc;
-          if (calc == null) return const LinearProgressIndicator();
-          return _Requirements(data: calc, orders: valid.toList());
-        },
-      ),
+      if (collapseExtras)
+        collapsible('cooking_requirements', 'Nguyên liệu dự kiến', [requirements])
+      else ...[
+        const SectionTitle('Nguyên liệu dự kiến'),
+        requirements,
+      ],
+    ];
+  }
+
+  /// Danh sách đơn trong đợt có hàng chip lọc nhanh (bố cục thường; chế độ nấu bánh: nằm trong
+  /// "Xem đơn hàng (N)").
+  List<Widget> _orderListItems(BuildContext context, BatchWithOrders data) {
+    final theme = Theme.of(context);
+    final valid = data.orders.where((o) => o.status.isValid);
+    final invalid = data.orders.where((o) => !o.status.isValid).toList();
+    return [
+      if (data.orders.isEmpty)
+        Text('Chưa có đơn nào. Bấm "Gom đơn" để thêm.', style: TextStyle(color: theme.colorScheme.onSurfaceVariant))
+      else ...[
+        // Lọc nhanh: CHỈ ảnh hưởng danh sách đơn, không ảnh hưởng các bảng tổng bên dưới.
+        Builder(
+          builder: (context) {
+            final counts = countBatchOrderFilters(data.orders.map((o) => o.status.code));
+            return SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final f in BatchOrderFilter.values)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6, bottom: 8),
+                      child: Opacity(
+                        // Chip 0 đơn hiện mờ (vẫn bấm được).
+                        opacity: (counts[f] ?? 0) == 0 && _orderFilter != f ? 0.45 : 1,
+                        child: ChoiceChip(
+                          label: Text('${f.label} (${counts[f] ?? 0})'),
+                          selected: _orderFilter == f,
+                          onSelected: (_) => _setOrderFilter(f),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+        ..._validOrderList(valid.where((o) => _orderFilter.matches(o.status.code)).toList()),
+        if (invalid.any((o) => _orderFilter.matches(o.status.code))) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 4),
+            child: Text(
+              'Treo / Hủy – không tính vào tổng (${invalid.where((o) => _orderFilter.matches(o.status.code)).length})',
+              style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontWeight: FontWeight.w700),
+            ),
+          ),
+          for (final o in invalid.where((o) => _orderFilter.matches(o.status.code)))
+            _OrderTile(order: o, onRemove: () => _removeOrder(o), onToggleLate: () => _toggleLate(o)),
+        ],
+        if (!data.orders.any((o) => _orderFilter.matches(o.status.code)))
+          Text(
+            'Không có đơn "${_orderFilter.label}" trong đợt.',
+            style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+          ),
+      ],
     ];
   }
 
@@ -363,8 +559,8 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
     final batch = data.batch;
     final s = data.summary;
     final valid = data.orders.where((o) => o.status.isValid);
-    final invalid = data.orders.where((o) => !o.status.isValid).toList();
     final deliveryMode = batch.status == BatchStatus.delivering || batch.status == BatchStatus.completed;
+    final cookingMode = batch.status == BatchStatus.cooking;
     final next = batch.status.next;
     final previous = batch.status.previous;
 
@@ -446,6 +642,43 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
             auth: widget.auth,
             readOnly: batch.status == BatchStatus.completed,
           ),
+        ] else if (cookingMode) ...[
+          // CHẾ ĐỘ NẤU BÁNH (bước 4.1): Bánh cần nấu + Đã nấu / Còn thiếu, lượt nấu; topping + nguyên
+          // liệu thu gọn; danh sách đơn thu vào "Xem đơn hàng (N)"; ẩn thanh toán / giao hàng.
+          if (batch.status.acceptsOrders)
+            Padding(
+              padding: const EdgeInsets.only(top: 12, bottom: 4),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () => _gather(batch),
+                    icon: const Icon(Icons.playlist_add),
+                    label: const Text('Gom đơn'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => _createOrder(batch),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Tạo đơn trong đợt'),
+                  ),
+                ],
+              ),
+            ),
+          ..._cookingInfo(context, data, showCooked: true, collapseExtras: true),
+          ExpansionTile(
+            key: const ValueKey('cooking_orders'),
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: const EdgeInsets.only(bottom: 8),
+            shape: const Border(),
+            collapsedShape: const Border(),
+            leading: const Icon(Icons.receipt_long_outlined),
+            title: Text(
+              'Xem đơn hàng (${s.validOrders})',
+              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            children: _orderListItems(context, data),
+          ),
         ] else ...[
           Padding(
             padding: const EdgeInsets.only(top: 16, bottom: 8),
@@ -476,53 +709,7 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
             ),
           if (!batch.status.acceptsOrders)
             Text('Đợt đã Hoàn thành, không gom thêm đơn.', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
-          if (data.orders.isEmpty)
-            Text('Chưa có đơn nào. Bấm "Gom đơn" để thêm.', style: TextStyle(color: theme.colorScheme.onSurfaceVariant))
-          else ...[
-            // Lọc nhanh: CHỈ ảnh hưởng danh sách đơn, không ảnh hưởng các bảng tổng bên dưới.
-            Builder(
-              builder: (context) {
-                final counts = countBatchOrderFilters(data.orders.map((o) => o.status.code));
-                return SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final f in BatchOrderFilter.values)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6, bottom: 8),
-                          child: Opacity(
-                            // Chip 0 đơn hiện mờ (vẫn bấm được).
-                            opacity: (counts[f] ?? 0) == 0 && _orderFilter != f ? 0.45 : 1,
-                            child: ChoiceChip(
-                              label: Text('${f.label} (${counts[f] ?? 0})'),
-                              selected: _orderFilter == f,
-                              onSelected: (_) => _setOrderFilter(f),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                );
-              },
-            ),
-            ..._validOrderList(valid.where((o) => _orderFilter.matches(o.status.code)).toList()),
-            if (invalid.any((o) => _orderFilter.matches(o.status.code))) ...[
-              Padding(
-                padding: const EdgeInsets.only(top: 8, bottom: 4),
-                child: Text(
-                  'Treo / Hủy – không tính vào tổng (${invalid.where((o) => _orderFilter.matches(o.status.code)).length})',
-                  style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontWeight: FontWeight.w700),
-                ),
-              ),
-              for (final o in invalid.where((o) => _orderFilter.matches(o.status.code)))
-                _OrderTile(order: o, onRemove: () => _removeOrder(o), onToggleLate: () => _toggleLate(o)),
-            ],
-            if (!data.orders.any((o) => _orderFilter.matches(o.status.code)))
-              Text(
-                'Không có đơn "${_orderFilter.label}" trong đợt.',
-                style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-              ),
-          ],
+          ..._orderListItems(context, data),
         ],
 
         // ---- Thông tin nấu: chế độ giao bánh → thu gọn "Xem thông tin nấu" ----
@@ -535,31 +722,38 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
             collapsedShape: const Border(),
             leading: const Icon(Icons.soup_kitchen_outlined),
             title: Text('Xem thông tin nấu', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-            children: _cookingInfo(context, data),
+            children: _cookingInfo(
+              context,
+              data,
+              showCooked: true,
+              roundsReadOnly: batch.status == BatchStatus.completed,
+            ),
           )
-        else
+        else if (!cookingMode)
           ..._cookingInfo(context, data),
 
-        // ---- Tổng tiền ----
-        const SectionTitle('Tổng tiền đơn hợp lệ'),
-        _MoneyRow('Đơn chính', s.mainRevenue),
-        _MoneyRow('Đơn đặt thêm', s.lateRevenue, color: lateAdditionColor),
-        const Divider(),
-        _MoneyRow('Tổng', s.revenue, bold: true),
-        // Thanh toán (chỉ đơn hợp lệ): Đã thu / Còn phải thu.
-        Builder(
-          builder: (context) {
-            final paid = valid.fold(0, (sum, o) => sum + o.paidAmount);
-            final due = valid.fold(0, (sum, o) => sum + o.amountDue);
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _MoneyRow('Đã thu', paid, color: Colors.green.shade800),
-                _MoneyRow('Còn phải thu', due, bold: true, color: due > 0 ? theme.colorScheme.error : null),
-              ],
-            );
-          },
-        ),
+        // ---- Tổng tiền (ẩn ở chế độ nấu bánh) ----
+        if (!cookingMode) ...[
+          const SectionTitle('Tổng tiền đơn hợp lệ'),
+          _MoneyRow('Đơn chính', s.mainRevenue),
+          _MoneyRow('Đơn đặt thêm', s.lateRevenue, color: lateAdditionColor),
+          const Divider(),
+          _MoneyRow('Tổng', s.revenue, bold: true),
+          // Thanh toán (chỉ đơn hợp lệ): Đã thu / Còn phải thu.
+          Builder(
+            builder: (context) {
+              final paid = valid.fold(0, (sum, o) => sum + o.paidAmount);
+              final due = valid.fold(0, (sum, o) => sum + o.amountDue);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _MoneyRow('Đã thu', paid, color: Colors.green.shade800),
+                  _MoneyRow('Còn phải thu', due, bold: true, color: due > 0 ? theme.colorScheme.error : null),
+                ],
+              );
+            },
+          ),
+        ],
 
         // ---- Xóa ----
         const SizedBox(height: 32),
@@ -855,6 +1049,50 @@ class _CustomerGroupRow extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Bảng "Bánh cần nấu" có cột Đã nấu / Còn thiếu (chế độ nấu bánh, bước 4.1): tên | Chính | Thêm |
+/// Tổng | Đã nấu | Còn thiếu. Còn thiếu âm → "Dư N" màu xanh. Cột số chia theo tỷ lệ (chữ tự xuống
+/// dòng) để không tràn ở 390px, chữ 130%.
+class _CookingTable extends StatelessWidget {
+  const _CookingTable({required this.rows});
+
+  final List<CookingRow> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    final surplus = Colors.green.shade800;
+    return StripedTable(
+      columns: [
+        const StripedColumn('Bánh', flex: 4),
+        const StripedColumn('Chính', numeric: true, flex: 2, align: TextAlign.center),
+        StripedColumn('Thêm', numeric: true, flex: 2, headerColor: lateAdditionColor, align: TextAlign.center),
+        const StripedColumn('Tổng', numeric: true, flex: 2, align: TextAlign.center),
+        const StripedColumn('Đã nấu', numeric: true, flex: 2, align: TextAlign.center),
+        const StripedColumn('Còn thiếu', numeric: true, flex: 3, align: TextAlign.center),
+      ],
+      rows: [
+        for (final r in rows)
+          [
+            r.name,
+            formatVnNumber(r.main),
+            r.late == 0 ? '–' : formatVnNumber(r.late),
+            formatVnNumber(r.total),
+            formatVnNumber(r.cooked),
+            r.isSurplus ? 'Dư ${formatVnNumber(-r.missing)}' : formatVnNumber(r.missing),
+          ],
+      ],
+      cellStyle: (row, col) => switch (col) {
+        2 => TextStyle(color: lateAdditionColor),
+        3 => const TextStyle(fontWeight: FontWeight.w700),
+        5 =>
+          rows[row].isSurplus
+              ? TextStyle(color: surplus, fontWeight: FontWeight.w700)
+              : TextStyle(fontWeight: FontWeight.w800, color: rows[row].missing > 0 ? null : surplus),
+        _ => null,
+      },
     );
   }
 }

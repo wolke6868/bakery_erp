@@ -80,6 +80,12 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
   - Trả dư: đỏ nhạt – "Dư X đ".
   - Trạng thái ĐƠN chỉ hiện bằng nhãn nhỏ (OrderLabels; Mới không nhãn). Đơn Hủy: chữ mờ + gạch ngang. Đơn đặt thêm: vạch cam dọc bên trái + nhãn cam (không nền cam). Dòng nhóm theo khách: màu + số tiền theo thanh toán CỘNG DỒN các đơn (hợp lệ) trong nhóm. Màu / số tiền tự đổi ngay khi ghi nhận / sửa / xóa lần trả (OrderRepository.watchedTables có 'payments').
 - CHI TIẾT ĐỢT – LỌC NHANH (bước 3.6c): hàng chip Tất cả / Mới / Chờ giao / Đã giao / Treo / Hủy (BatchOrderFilter, countBatchOrderFilters trong batch_calc), mỗi chip có số đơn, chip 0 đơn hiện mờ. Lọc CHỈ ảnh hưởng danh sách đơn, KHÔNG ảnh hưởng các bảng tổng. Lựa chọn nhớ trên máy (local_prefs).
+- CHI TIẾT ĐỢT – CHẾ ĐỘ NẤU BÁNH (bước 4.1): đợt "Nấu bánh" ĐỔI BỐ CỤC (giống cách chế độ giao bánh làm); "Lên đơn" giữ bố cục cũ, không có phần lượt nấu. Bảng cooking_rounds / cooking_round_items có sẵn (không migration). Logic thuần: lib/core/calc/cooking_calc.dart (cookedByProduct, cookingRows, CookingRow.missing / isSurplus, CookingProgress, sortCookingRows, nextRoundNo, validateCookedQuantities); dữ liệu: lib/features/batches/data/cooking_repository.dart (watchByBatch – NGHE 1 LẦN trong State; save thêm / sửa lượt trong 1 transaction, round_no tự tăng, dòng 0 không lưu; delete kèm dòng); form: lib/features/batches/screens/cooking_round_form_screen.dart. Test: test/core/calc/cooking_calc_test.dart, test/features/batches/cooking_repository_test.dart, cooking_mode_test.dart (390px, chữ 130%).
+  - Bảng "Bánh cần nấu" (chỉ đơn hợp lệ, Chính / Thêm / Tổng) thêm cột "Đã nấu" và "Còn thiếu" (= Tổng − Đã nấu; âm → "Dư N" màu xanh); cột số chia theo tỷ lệ để không tràn. Chưa có lượt nấu → ẩn 2 cột, hiện dòng nhỏ "Chưa ghi số đã nấu (không bắt buộc)". Sắp xếp theo tên / số lượng như cũ.
+  - Tiến độ ước chừng "Đã nấu ~X/Y bánh" + thanh tiến độ (chỉ khi đã có lượt): X = Σ min(đã nấu, cần nấu) từng loại – nấu dư 1 loại không bù loại khác.
+  - Topping và "Nguyên liệu dự kiến" THU GỌN mặc định. Ẩn thanh toán / giao hàng. Danh sách đơn (có chip lọc) thu vào "Xem đơn hàng (N)". Gom đơn / Tạo đơn trong đợt = 2 nút nhỏ. Nút đổi trạng thái đợt giữ nguyên.
+  - "+ Ghi số đã nấu": 1 ô số nguyên cho MỖI loại bánh đang có trong đợt (VnNumberField, ô trống = 0, gợi ý mờ = còn thiếu), ngày giờ (mặc định bây giờ), ghi chú; phải có ít nhất 1 ô > 0 → 1 lượt nấu. Danh sách lượt mới nhất trước "Lượt N – giờ ngày: 50 Bánh tét nhân đậu, …"; bấm → sửa / xóa (có xác nhận).
+  - Đợt "Đang giao" / "Hoàn thành": "Xem thông tin nấu" cũng có cột Đã nấu / Còn thiếu + danh sách lượt (Hoàn thành: chỉ xem).
 - CHI TIẾT ĐỢT – CHẾ ĐỘ GIAO BÁNH (bước 3.6d): đợt "Đang giao" ĐỔI BỐ CỤC; đợt "Hoàn thành" dùng cùng bố cục ở chế độ CHỈ XEM (không Đã giao / Hoàn tác, vẫn Thu tiền); trạng thái khác giữ bố cục cũ. Widget: lib/features/batches/widgets/delivery_board_view.dart (DeliveryBoardView, khóa cố định ValueKey để giữ ô tìm / tab / thu-mở). Logic thuần: lib/features/batches/models/delivery_board.dart (DeliveryProgress, DeliveryCard, buildDeliveryBoard, itemSummary); test: test/features/batches/delivery_board_test.dart, delivery_mode_test.dart.
   - Trên cùng: tiến độ "Đã giao X/Y đơn · Đã thu A / B đ" (CHỈ đơn hợp lệ, không phụ thuộc ô tìm) + thanh tiến độ. Ô tìm tên khách (không dấu) / SĐT. 2 tab "Giao tận nơi (n)" / "Khách tới lấy (n)" – n = số thẻ (khách).
   - Mỗi tab: thẻ "Chờ giao" ở trên; phần "Đã giao" thu gọn ở dưới. Đơn Treo / Hủy không có thẻ, chỉ 1 dòng "N đơn Treo/Hủy – xem".
@@ -177,7 +183,8 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
 - Trạng thái: Lên đơn → Nấu bánh → Đang giao → Hoàn thành. Mỗi Đợt có ngày giao dự kiến.
 - Đơn thêm vào khi Đợt đã từ "Nấu bánh" trở đi được tự gắn cờ "Đơn đặt thêm" (hiển thị màu cam).
 - Bớt đơn: chuyển Treo/Hủy, không xóa cứng.
-- Lượt nấu: mỗi Đợt có nhiều lượt nấu, mỗi lượt ghi số lượng từng loại bánh. Bảng "Còn thiếu" = tổng đặt − tổng đã nấu, theo loại bánh.
+- Lượt nấu: mỗi Đợt có nhiều lượt nấu, mỗi lượt ghi số lượng từng loại bánh. "Còn thiếu" = tổng đặt (đơn hợp lệ) − tổng đã nấu, theo loại bánh.
+- QUYẾT ĐỊNH ĐÃ CHỐT – NẤU BÁNH (bước 4.1): ghi số đã nấu là TÙY CHỌN, chỉ để ước chừng tiến độ; KHÔNG đếm theo biến thể topping; KHÔNG ghi bánh hỏng. Giao diện: xem quy ước "CHI TIẾT ĐỢT – CHẾ ĐỘ NẤU BÁNH".
 - Khi Đợt chuyển "Đang giao": chi tiết Đợt chuyển sang CHẾ ĐỘ GIAO BÁNH (thẻ giao theo khách, 2 tab Giao tận nơi / Khách tới lấy, Thu tiền / Đã giao ngay trên thẻ – xem quy ước "CHI TIẾT ĐỢT – CHẾ ĐỘ GIAO BÁNH", bước 3.6d).
 - ĐỢT LÀ TRUNG TÂM (bánh tét gom đơn theo Đợt, nấu 2–3 ngày/đợt): danh sách đơn mặc định nhóm theo Đợt.
 - QUYẾT ĐỊNH ĐÃ CHỐT – ĐỢT BÁNH (bước 3.3):
@@ -223,14 +230,16 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
    ✅ HOÀN THÀNH (khung 4 tab, đã dọn bản thử, đã chạy 0003, đã test điện thoại thật).
 2. Danh mục ✅ XONG PHẦN CODE (2.1 Khách hàng, 2.2 Nguyên liệu, 2.3 Bánh + công thức, 2.3b Vật tư + bán thành phẩm + bộ tính công thức, 2.4 Topping, ô số VnNumberField).
    ← ĐANG LÀM bước 2.5: test tổng Giai đoạn 2 trên điện thoại.
-3. Đơn hàng + Đợt bánh + thanh toán (đổi lộ trình: Đợt là trung tâm) ✅ XONG PHẦN CODE (migration 0006–0010 đã chạy).
+3. Đơn hàng + Đợt bánh + thanh toán (đổi lộ trình: Đợt là trung tâm) ✅ HOÀN THÀNH (migration 0006–0010 đã chạy, đã test tổng).
    - 3.2 Tạo / sửa đơn ✅ XONG (đã test, đã chạy 0006).
    - 3.3 Đợt bánh cơ bản ✅ XONG. 3.3b Khách có nhiều đơn ✅ XONG. 3.3c Tạo đơn ngay trong Đợt ✅ XONG. 3.3d Gọn bảng + Nguyên liệu chính (ghim) ✅ XONG (đã chạy 0007).
    - 3.4 Danh sách đơn (mặc định nhóm theo Đợt + nhóm "Chưa gán đợt") + màu đợt ✅ XONG (đã chạy 0008).
    - 3.5 Thanh toán ✅ XONG (đã chạy 0009).
    - 3.6 Trạng thái đơn (Treo / Hủy / Đã giao, xóa đơn) ✅ XONG (đã chạy 0010). 3.6b Trạng thái đơn đi theo đợt ✅ XONG. 3.6c Sửa trang trắng chi tiết đợt + lọc nhanh + màu dòng theo thanh toán + bỏ mã đơn trên dòng ✅ XONG. 3.6d Chế độ giao bánh ✅ XONG.
-   - ← ĐANG LÀM 3.7: test tổng Giai đoạn 3 trên điện thoại (Đơn hàng + Đợt bánh + Thanh toán + Trạng thái đơn + Chế độ giao bánh, offline, nhiều máy).
-4. Lượt nấu + bảng "Còn thiếu" + giao bánh
+   - 3.7 Test tổng Giai đoạn 3 ✅ XONG.
+4. Nấu bánh ← ĐANG LÀM
+   - 4.1 Chế độ nấu bánh trong chi tiết đợt (Bánh cần nấu + Đã nấu / Còn thiếu, lượt nấu tùy chọn) ← xong phần code, chờ test.
+   - 4.2 Test tổng Giai đoạn 4.
 5. Đi chợ + lời lỗ
 6. Báo cáo + chia sẻ Zalo
 7. Kiểm thử + đưa web lên mạng
