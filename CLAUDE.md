@@ -242,9 +242,9 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
    - 3.5 Thanh toán ✅ XONG (đã chạy 0009).
    - 3.6 Trạng thái đơn (Treo / Hủy / Đã giao, xóa đơn) ✅ XONG (đã chạy 0010). 3.6b Trạng thái đơn đi theo đợt ✅ XONG. 3.6c Sửa trang trắng chi tiết đợt + lọc nhanh + màu dòng theo thanh toán + bỏ mã đơn trên dòng ✅ XONG. 3.6d Chế độ giao bánh ✅ XONG.
    - 3.7 Test tổng Giai đoạn 3 ✅ XONG.
-4. Nấu bánh ← ĐANG LÀM
-   - 4.1 Chế độ nấu bánh trong chi tiết đợt (Bánh cần nấu + Đã nấu / Còn thiếu, lượt nấu tùy chọn) ← xong phần code, chờ test.
-   - 4.2 Test tổng Giai đoạn 4.
+4. Nấu bánh ✅ XONG PHẦN CODE
+   - 4.1 Chế độ nấu bánh trong chi tiết đợt (Bánh cần nấu + Đã nấu / Còn thiếu, lượt nấu tùy chọn) ✅ XONG (đã test; nút khung thu gọn dùng chung).
+   - ← ĐANG LÀM 4.2: test tổng Giai đoạn 4 trên điện thoại (chế độ nấu bánh + giao bánh + nút thu gọn, offline, nhiều máy).
 5. Đi chợ + lời lỗ
 6. Báo cáo + chia sẻ Zalo
 7. Kiểm thử + đưa web lên mạng
