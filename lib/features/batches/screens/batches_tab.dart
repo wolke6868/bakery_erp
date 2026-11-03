@@ -112,6 +112,7 @@ class _BatchCard extends StatelessWidget {
     final muted = TextStyle(color: theme.colorScheme.onSurfaceVariant);
     return Card(
       margin: EdgeInsets.zero,
+      color: batch.color.header, // màu đợt
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: () => context.push('/batches/${batch.id}'),

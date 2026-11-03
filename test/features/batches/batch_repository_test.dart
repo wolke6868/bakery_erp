@@ -1,8 +1,10 @@
 // Test GIỮ LẠI: gán / bỏ đơn khỏi đợt và cờ "Đơn đặt thêm" trên database PowerSync thật.
 import 'dart:io';
+import 'dart:math';
 
 import 'package:bakery_erp/core/calc/batch_calc.dart';
 import 'package:bakery_erp/core/data/app_schema.dart';
+import 'package:bakery_erp/core/theme/batch_palette.dart';
 import 'package:bakery_erp/features/batches/data/batch_repository.dart';
 import 'package:bakery_erp/features/orders/data/order_repository.dart';
 import 'package:bakery_erp/features/orders/models/order.dart';
@@ -205,6 +207,61 @@ void main() {
       expect((await order(old)).batchId, other);
       expect((await order(old)).isLateAddition, isFalse);
     });
+  });
+
+  test('màu đợt: đợt mới tự chọn màu không trùng đợt đang chạy; đợt Hoàn thành nhường màu', () async {
+    final a = await batches.insert(storeId: 's1', name: 'A');
+    final b = await batches.insert(storeId: 's1', name: 'B');
+    final c = await batches.insert(storeId: 's1', name: 'C');
+    final colors = [
+      for (final id in [a, b, c]) (await batches.loadBatch(id))!.colorIndex,
+    ];
+    expect(colors.toSet(), hasLength(3));
+    expect(colors.every((c) => c != null), isTrue);
+
+    // Đang có 7 đợt chạy → đợt mới chỉ được lấy 1 trong 3 màu còn trống.
+    for (final name in ['D', 'E', 'F', 'G']) {
+      await batches.insert(storeId: 's1', name: name);
+    }
+    final open = await batches.loadOpen('s1');
+    final usedNow = open.map((x) => x.colorIndex).toSet();
+    expect(usedNow, hasLength(7));
+
+    // Đợt A Hoàn thành → màu của A trống lại, đợt mới không trùng 6 đợt còn chạy.
+    await batches.setStatus(a, BatchStatus.completed);
+    final h = await batches.insert(storeId: 's1', name: 'H');
+    final stillOpen = (await batches.loadOpen('s1')).where((x) => x.id != h).map((x) => x.colorIndex);
+    expect(stillOpen.contains((await batches.loadBatch(h))!.colorIndex), isFalse);
+  });
+
+  test('màu đợt: ngẫu nhiên – cùng hoàn cảnh nhưng hạt giống khác cho màu khác', () async {
+    final picked = <int?>{};
+    for (var seed = 0; seed < 30; seed++) {
+      final repo = BatchRepository(db: db, random: Random(seed));
+      final id = await repo.insert(storeId: 's$seed', name: 'Đợt');
+      picked.add((await repo.loadBatch(id))!.colorIndex);
+    }
+    expect(picked.length, greaterThan(3));
+  });
+
+  test('màu đợt: đợt cũ chưa có màu hiện màu suy ra; sửa đợt KHÔNG tự ghi màu', () async {
+    await db.execute("INSERT INTO batches (id, store_id, name, status) VALUES ('old', 's1', 'Đợt cũ', 'collecting')");
+    final old = (await batches.loadBatch('old'))!;
+    expect(old.colorIndex, isNull);
+    expect(old.effectiveColor, effectiveColorIndex('old', null));
+
+    // Đợt mới tránh màu đang hiển thị của đợt cũ.
+    final n = await batches.insert(storeId: 's1', name: 'Mới');
+    expect((await batches.loadBatch(n))!.colorIndex, isNot(old.effectiveColor));
+
+    await batches.update('old', name: 'Đợt cũ (sửa)');
+    final edited = (await batches.loadBatch('old'))!;
+    expect(edited.colorIndex, isNull);
+    expect(edited.effectiveColor, old.effectiveColor);
+
+    // Đơn trong đợt mang màu đợt (nhãn tên đợt).
+    final o = await newOrder(batchId: 'old');
+    expect((await order(o)).batchColor, batchColorAt(old.effectiveColor));
   });
 
   test('đổi tay: đơn chính ↔ đơn đặt thêm', () async {

@@ -4,6 +4,7 @@ import '../../../core/calc/batch_calc.dart';
 import '../../../core/data/app_database.dart';
 import '../../../core/data/catalog_ops.dart';
 import '../../../core/utils/vn_date.dart';
+import '../../batches/models/batch.dart';
 import '../models/order.dart';
 import '../models/order_draft.dart';
 import 'order_code.dart';
@@ -21,7 +22,7 @@ class OrderRepository {
   static const watchedTables = ['orders', 'order_items', 'order_item_toppings', 'customers', 'batches'];
 
   static const _orderSql =
-      'SELECT o.*, c.name AS customer_name, c.phone AS customer_phone, b.name AS batch_name, b.status AS batch_status '
+      'SELECT o.*, c.name AS customer_name, c.phone AS customer_phone, b.name AS batch_name, b.status AS batch_status, b.color_index AS batch_color_index '
       'FROM orders o LEFT JOIN customers c ON c.id = o.customer_id LEFT JOIN batches b ON b.id = o.batch_id';
 
   /// Tất cả đơn của cửa hàng (mới nhất trước), kèm dòng bánh để tính tổng. Tự cập nhật.
@@ -39,6 +40,33 @@ class OrderRepository {
       return byCreated != 0 ? byCreated : b.code.compareTo(a.code);
     });
     return result;
+  }
+
+  /// Dữ liệu tab Đơn hàng: mọi đơn + các đợt của cửa hàng (để nhóm theo Đợt). Tự cập nhật.
+  Stream<({List<Order> orders, Map<String, Batch> batches})> watchList(String storeId) =>
+      _database.onChange(watchedTables).asyncMap((_) async {
+        final orders = await loadAll(storeId);
+        final rows = await _database.getAll('SELECT * FROM batches WHERE store_id = ?', [storeId]);
+        return (orders: orders, batches: {for (final r in rows) r['id'] as String: Batch.fromRow(r)});
+      });
+
+  /// Đơn của 1 khách (mới nhất trước) – lịch sử đơn trong chi tiết khách. Tự cập nhật.
+  Stream<List<Order>> watchByCustomer(String customerId) =>
+      _database.onChange(watchedTables).asyncMap((_) => loadByCustomer(customerId));
+
+  Future<List<Order>> loadByCustomer(String customerId) async {
+    final rows = await _database.getAll('$_orderSql WHERE o.customer_id = ?', [customerId]);
+    final items = await _loadItems(
+      'WHERE oi.order_id IN (SELECT id FROM orders WHERE customer_id = ?)',
+      [customerId],
+    );
+    return [for (final o in rows) Order.fromRow(o, items[o['id']] ?? const [])]..sort(_newestFirst);
+  }
+
+  /// Đơn vừa tạo trên máy (chưa có created_at từ server) lên đầu, rồi mới nhất trước.
+  static int _newestFirst(Order a, Order b) {
+    final byCreated = (b.createdAt ?? '9999').compareTo(a.createdAt ?? '9999');
+    return byCreated != 0 ? byCreated : b.code.compareTo(a.code);
   }
 
   /// Đơn CHƯA GIAO (Mới / Chờ giao / Treo) của 1 khách – để gợi ý khi tạo đơn mới.

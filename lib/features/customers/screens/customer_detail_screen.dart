@@ -4,10 +4,11 @@ import 'package:go_router/go_router.dart';
 import '../../../core/platform/open_url.dart';
 import '../../../core/utils/phone.dart';
 import '../../../core/widgets/catalog/catalog_widgets.dart';
+import '../../orders/widgets/customer_order_history.dart';
 import '../data/customer_repository.dart';
 import '../models/customer.dart';
 
-/// Chi tiết khách: thông tin, Gọi điện / Zalo, lịch sử đơn (Giai đoạn 3),
+/// Chi tiết khách: thông tin, Gọi điện / Zalo, lịch sử đơn (danh sách đơn thật),
 /// Ngừng dùng / Dùng lại, Xóa (chỉ khi chưa có đơn).
 class CustomerDetailScreen extends StatelessWidget {
   const CustomerDetailScreen({super.key, required this.customerId});
@@ -132,10 +133,7 @@ class CustomerDetailScreen extends StatelessWidget {
         InfoRow(icon: Icons.place, label: 'Địa chỉ', value: customer.address),
         InfoRow(icon: Icons.notes, label: 'Ghi chú', value: customer.note),
         const SectionTitle('Lịch sử đơn hàng'),
-        Text(
-          'Sắp có (Giai đoạn 3 – Đơn hàng).',
-          style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-        ),
+        CustomerOrderHistory(customerId: customer.id),
         const SizedBox(height: 32),
         StreamBuilder(
           stream: _repo.watchOrderCount(customer.id),

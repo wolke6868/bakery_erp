@@ -93,6 +93,7 @@ class _BatchFormScreenState extends State<BatchFormScreen> {
         await _repo.update(widget.batchId!, name: _name.text, expectedDate: _date, note: _note.text);
         if (mounted) context.pop();
       } else {
+        // Màu đợt tự chọn ngẫu nhiên trong repository (người dùng không chọn màu).
         final id = await _repo.insert(storeId: storeId, name: _name.text, expectedDate: _date, note: _note.text);
         if (mounted) context.pushReplacement('/batches/$id');
       }

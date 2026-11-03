@@ -1,5 +1,6 @@
 import '../../../core/calc/batch_calc.dart';
 import '../../../core/calc/order_calc.dart';
+import '../../../core/theme/batch_palette.dart';
 import '../../../core/utils/vn_date.dart';
 
 /// Trạng thái đơn (orders.status).
@@ -128,6 +129,7 @@ class Order {
     this.batchId,
     this.batchName,
     this.batchStatus,
+    this.batchColorIndex,
     this.isLateAddition = false,
     this.items = const [],
   });
@@ -150,6 +152,7 @@ class Order {
     batchId: r['batch_id'] as String?,
     batchName: r['batch_name'] as String?,
     batchStatus: r['batch_status'] == null ? null : BatchStatus.fromCode(r['batch_status'] as String?),
+    batchColorIndex: r['batch_color_index'] as int?,
     isLateAddition: (r['is_late_addition'] as int? ?? 0) != 0,
     items: items,
   );
@@ -177,6 +180,14 @@ class Order {
 
   /// Trạng thái đợt của đơn (null = chưa gán / đợt không còn trên máy).
   final BatchStatus? batchStatus;
+
+  /// Màu đã lưu của đợt (null = đợt cũ chưa chọn màu → màu suy ra từ id).
+  final int? batchColorIndex;
+
+  /// Màu đợt cho nhãn tên đợt / nền dòng (null = chưa gán đợt).
+  BatchColor? get batchColor => batchId == null
+      ? null
+      : batchColorAt(effectiveColorIndex(batchId!, batchColorIndex, paletteSize: batchPalette.length));
 
   /// "Đơn đặt thêm": gán vào đợt khi đợt đã từ Nấu bánh trở đi.
   final bool isLateAddition;

@@ -91,6 +91,7 @@ const appSchema = Schema([
     Column.text('name'),
     Column.text('status'),
     Column.text('expected_delivery_date'),
+    Column.integer('color_index'), // màu đợt (bảng màu lib/core/theme/batch_palette.dart, migration 0008)
     Column.text('note'),
     ..._ts,
   ]),

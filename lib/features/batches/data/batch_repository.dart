@@ -1,8 +1,11 @@
+import 'dart:math';
+
 import 'package:powersync/powersync.dart' show PowerSyncDatabase;
 
 import '../../../core/calc/batch_calc.dart';
 import '../../../core/data/app_database.dart';
 import '../../../core/data/catalog_ops.dart';
+import '../../../core/theme/batch_palette.dart';
 import '../../../core/utils/vietnamese_text.dart';
 import '../../../core/utils/vn_date.dart';
 import '../../orders/data/order_repository.dart';
@@ -13,9 +16,12 @@ import '../models/batch.dart';
 /// Gán / bỏ đơn khỏi đợt tính lại cờ "Đơn đặt thêm" (lib/core/calc/batch_calc.dart).
 class BatchRepository {
   /// [db]: chỉ truyền khi test; bình thường dùng database chung của app.
-  const BatchRepository({this.db});
+  const BatchRepository({this.db, this.random});
 
   final PowerSyncDatabase? db;
+
+  /// Bộ ngẫu nhiên chọn màu đợt mới – chỉ truyền khi test.
+  final Random? random;
   PowerSyncDatabase get _database => db ?? appDb;
   OrderRepository get _orders => OrderRepository(db: db);
 
@@ -94,15 +100,27 @@ class BatchRepository {
     return null;
   }
 
+  /// Màu cho ĐỢT MỚI (người dùng không chọn): ngẫu nhiên trong các màu chưa được dùng bởi
+  /// đợt chưa Hoàn thành; hết màu trống thì ngẫu nhiên trong các màu ít dùng nhất.
+  Future<int> suggestColor(String storeId) async {
+    final open = await loadOpen(storeId);
+    return pickBatchColor(open.map((b) => b.effectiveColor), paletteSize: batchPalette.length, random: random);
+  }
+
+  /// Tạo đợt; màu tự chọn bằng [suggestColor].
   Future<String> insert({required String storeId, required String name, DateTime? expectedDate, String? note}) async {
     final id = newId();
+    final color = await suggestColor(storeId);
     await _database.execute(
-      'INSERT INTO batches (id, store_id, name, status, expected_delivery_date, note) VALUES (?, ?, ?, ?, ?, ?)',
-      [id, storeId, cleanName(name), BatchStatus.collecting.code, _date(expectedDate), _nullIfEmpty(note)],
+      'INSERT INTO batches (id, store_id, name, status, expected_delivery_date, note, color_index) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [id, storeId, cleanName(name), BatchStatus.collecting.code, _date(expectedDate), _nullIfEmpty(note), color],
     );
     return id;
   }
 
+  /// Sửa đợt (tên, ngày giao dự kiến, ghi chú). KHÔNG đụng tới màu – đợt cũ chưa có màu
+  /// vẫn hiện màu suy ra từ id.
   Future<void> update(String id, {required String name, DateTime? expectedDate, String? note}) => _database.execute(
     'UPDATE batches SET name = ?, expected_delivery_date = ?, note = ? WHERE id = ?',
     [cleanName(name), _date(expectedDate), _nullIfEmpty(note), id],

@@ -234,19 +234,31 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // ---- Thông tin + trạng thái ----
-        Row(
-          children: [
-            Expanded(
-              child: Text(batch.name, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
-            ),
-            BatchStatusChip(batch.status),
-          ],
+        // ---- Thông tin + trạng thái (nền màu đợt) ----
+        Container(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+          decoration: BoxDecoration(color: batch.color.header, borderRadius: BorderRadius.circular(12)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      batch.name,
+                      style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  BatchStatusChip(batch.status),
+                ],
+              ),
+              const SizedBox(height: 8),
+              InfoRow(icon: Icons.event, label: 'Ngày giao dự kiến', value: batch.expectedText ?? 'Chưa có'),
+              InfoRow(icon: Icons.notes, label: 'Ghi chú', value: batch.note),
+            ],
+          ),
         ),
-        const SizedBox(height: 8),
-        InfoRow(icon: Icons.event, label: 'Ngày giao dự kiến', value: batch.expectedText ?? 'Chưa có'),
-        InfoRow(icon: Icons.notes, label: 'Ghi chú', value: batch.note),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         if (next != null)
           SizedBox(
             width: double.infinity,

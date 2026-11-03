@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/batch_palette.dart';
 import '../../batches/widgets/batch_chips.dart';
 import '../models/order.dart';
 import 'order_status_chip.dart';
 
 /// Nhãn của 1 dòng đơn – dùng THỐNG NHẤT ở mọi nơi hiện dòng đơn
 /// (tab Đơn hàng, Gom đơn, chi tiết đợt, sau này lịch sử đơn của khách):
-/// - Đã gán đợt: nhãn xanh ghi TÊN ĐỢT (thay cho nhãn "Mới"); chưa gán: nhãn xám "Chưa gán đợt".
+/// - Đã gán đợt: nhãn MÀU CỦA ĐỢT ghi TÊN ĐỢT (thay cho nhãn "Mới"); chưa gán: nhãn xám "Chưa gán đợt".
 /// - Đơn đặt thêm: nhãn cam.
 /// - Trạng thái khác "Mới" (Chờ giao, Đã giao, Treo, Hủy): thêm nhãn trạng thái.
 class OrderLabels extends StatelessWidget {
@@ -28,11 +29,11 @@ class OrderLabels extends StatelessWidget {
       children: [
         if (showBatch)
           order.batchId == null
-              ? _Label('Chưa gán đợt', Colors.grey.shade200, Colors.grey.shade800, Icons.inbox_outlined)
+              ? _Label('Chưa gán đợt', unassignedColor.header, unassignedColor.ink, Icons.inbox_outlined)
               : _Label(
                   order.batchName ?? '(đợt không còn)',
-                  Colors.blue.shade50,
-                  Colors.blue.shade800,
+                  order.batchColor!.header,
+                  order.batchColor!.ink,
                   Icons.bakery_dining,
                 ),
         if (order.isLateAddition) const LateAdditionChip(),

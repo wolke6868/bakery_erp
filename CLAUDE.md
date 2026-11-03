@@ -70,6 +70,17 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
 - QUY TẮC SẮP XẾP DÙNG CHUNG cho mọi bảng tổng nguyên liệu (Đợt, Thử tính, sau này Đi chợ / Báo cáo): sortPinnedThenName (lib/core/widgets/striped_table.dart) – nguyên liệu GHIM (ingredients.is_pinned, "📌 Nguyên liệu chính", migration 0007, chỉ cho Nguyên liệu / Vật tư) đứng ĐẦU và IN ĐẬM cả dòng (StripedTable.boldRows); còn lại theo tên tiếng Việt. Không tự sắp lại ở màn khác.
 - Bảng "Bánh cần nấu" / topping: cột Chính / Thêm / Tổng căn GIỮA; nút "Theo tên A→Z" (mặc định) / "Theo số lượng nhiều → ít" (sortCounts, CountSort trong batch_calc), lựa chọn nhớ trên máy (lib/core/platform/local_prefs.dart – localStorage, chỉ cho lựa chọn hiển thị).
 - NHÃN DÒNG ĐƠN: dùng OrderLabels (lib/features/orders/widgets/order_labels.dart) ở MỌI nơi hiện dòng đơn: đã gán đợt → nhãn xanh TÊN ĐỢT (thay nhãn "Mới"); chưa gán → nhãn xám "Chưa gán đợt"; đơn đặt thêm → nhãn cam; trạng thái khác "Mới" → thêm nhãn trạng thái.
+- DÒNG ĐƠN DÙNG CHUNG: OrderListTile (lib/features/orders/widgets/order_list_tile.dart) – mã, khách, ngày giờ hẹn (ĐỎ nếu quá hẹn mà chưa giao: isOverdue), Giao tận nơi / Khách tới lấy, số bánh, tổng tiền, OrderLabels, người tạo. Dùng ở tab Đơn hàng (showBatch: false trong nhóm đợt) và lịch sử đơn của khách (có tên đợt).
+- MÀU ĐỢT (batches.color_index, migration 0008): bảng màu PASTEL dùng chung lib/core/theme/batch_palette.dart (10 màu, mỗi màu: header = tông tiêu đề / thẻ / nhãn, row = tông dòng, ink = chữ nhãn; tương phản ≥ 4.5:1, test test/core/theme/batch_palette_test.dart). Không dùng cam (dành cho Đơn đặt thêm), đỏ (lỗi / quá hẹn), xám ("Chưa gán đợt" = unassignedColor CỐ ĐỊNH).
+  - NGƯỜI DÙNG KHÔNG CHỌN MÀU (form đợt không có ô chọn màu). Tạo đợt mới: repository tự chọn NGẪU NHIÊN 1 màu chưa được dùng bởi các đợt chưa Hoàn thành; hết màu trống thì ngẫu nhiên trong các màu ít dùng nhất (pickBatchColor; test truyền Random có hạt giống qua BatchRepository(random: …)).
+  - Đợt cũ color_index null: màu suy ra ỔN ĐỊNH từ id (fallbackColorIndex – băm FNV-1a 32-bit, KHÔNG dùng String.hashCode vì khác nhau giữa web / máy ảo). Sửa đợt KHÔNG tự ghi màu (giữ null). Màu suy ra trùng với đợt đang chạy khác thì chấp nhận. Luôn lấy màu qua Batch.color / Order.batchColor.
+  - Áp dụng: tab Đơn hàng (tiêu đề nhóm = header, dòng đơn trong nhóm = row); thẻ đợt ở tab Đợt bánh và đầu màn chi tiết đợt = header; nhãn tên đợt (OrderLabels, mọi nơi) = header + ink.
+  - Đơn đặt thêm trong DANH SÁCH ĐƠN (OrderListTile): nền theo màu đợt, nhãn cam + VẠCH CAM dọc bên trái. Trong chi tiết đợt giữ nền cam như cũ.
+- TAB ĐƠN HÀNG (bước 3.4): MẶC ĐỊNH NHÓM THEO ĐỢT, không có chế độ xem theo ngày. Logic thuần: lib/features/orders/models/order_list.dart (buildOrderList, compareGroups, compareOrdersByDue, isOverdue, matchesOrderSearch, OrderFilter, OrderTotals); test: test/features/orders/order_list_test.dart, order_list_data_test.dart (500 đơn / 10 đợt).
+  - Nhóm: "Chưa gán đợt" đầu tiên (nền xám) → đợt Lên đơn / Nấu bánh / Đang giao theo ngày giao dự kiến gần nhất (không ngày xếp sau, rồi giờ tạo đợt) → đợt Hoàn thành cuối, thu gọn mặc định. Nhóm hết đơn sau khi lọc thì ẩn. Bấm tên đợt → chi tiết đợt; bấm tiêu đề → thu / mở.
+  - Trong nhóm: theo ngày giờ hẹn (không giờ → cuối ngày đó; không ngày → cuối), rồi giờ tạo.
+  - Lọc (chip có số đơn): Đang xử lý (Mới + Chờ giao, mặc định) / Treo / Đã giao / Đã hủy / Tất cả. Tìm: mã đơn một phần, tên khách không dấu, SĐT – trong bộ lọc đang chọn; đang tìm thì tự mở mọi nhóm có kết quả. Dòng tóm tắt "X đơn · Y bánh · Z đ" theo lọc + tìm.
+  - Bộ lọc, chữ tìm, nhóm thu / mở, vị trí cuộn nằm trong State của tab (StatefulShellRoute.indexedStack giữ lại khi chuyển tab).
 - NGÀY GIỜ: lib/core/utils/vn_date.dart (giờ Việt Nam UTC+7, dateKey "yyyy-MM-dd", formatDueDate "Thứ Bảy, 24/10 – 14:30"). Lịch / chọn giờ: showVnDatePicker / showVnTimePicker (lib/core/l10n/vi_picker_localizations.dart – tuần bắt đầu Thứ Hai, giờ 24h, không cần package).
 - BỘ TÍNH CÔNG THỨC: lib/core/calc/recipe_calc.dart (hàm thuần calculateRequirements, expandSemi) – MỌI chỗ tính tổng nguyên liệu (Thử tính, Cần mua, giá vốn) PHẢI dùng bộ này, không tự tính lại. Không làm tròn khi tính, chỉ làm tròn khi hiển thị (lib/core/calc/calc_format.dart). Thiếu dữ liệu → CalcResult.issues (hiện cảnh báo, không bỏ qua im lặng). Nạp dữ liệu: lib/core/data/calc_data_repository.dart (loadCalcData / watchCalcData). Hiển thị 3 nhóm: RequirementsView (lib/core/widgets/requirements_view.dart). Unit test: test/core/calc/recipe_calc_test.dart – sửa bộ tính thì phải chạy `flutter test`.
 - Số điện thoại VN: lib/core/utils/phone.dart (normalizeVnPhone, validateVnPhone, formatVnPhone). Gọi điện / Zalo: lib/core/platform/open_url.dart (không cần package).
@@ -172,8 +183,8 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
    ← ĐANG LÀM bước 2.5: test tổng Giai đoạn 2 trên điện thoại.
 3. Đơn hàng + Đợt bánh + thanh toán (đổi lộ trình: Đợt là trung tâm) ← ĐANG LÀM
    - 3.2 Tạo / sửa đơn ✅ XONG (đã test, đã chạy 0006).
-   - 3.3 Đợt bánh cơ bản ✅ XONG. 3.3b Khách có nhiều đơn ✅ XONG. 3.3c Tạo đơn ngay trong Đợt ✅ XONG. 3.3d Gọn bảng + Nguyên liệu chính (ghim) ← xong phần code, chờ test (cần chạy 0007).
-   - 3.4 Danh sách đơn (mặc định nhóm theo Đợt + nhóm "Chưa gán đợt").
+   - 3.3 Đợt bánh cơ bản ✅ XONG. 3.3b Khách có nhiều đơn ✅ XONG. 3.3c Tạo đơn ngay trong Đợt ✅ XONG. 3.3d Gọn bảng + Nguyên liệu chính (ghim) ✅ XONG (đã chạy 0007).
+   - 3.4 Danh sách đơn (mặc định nhóm theo Đợt + nhóm "Chưa gán đợt") ← xong phần code, chờ test.
    - 3.5 Thanh toán.
    - 3.6 Trạng thái đơn (Treo / Hủy) + test tổng Giai đoạn 3.
 4. Lượt nấu + bảng "Còn thiếu" + giao bánh

@@ -1,0 +1,99 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/utils/vn_number.dart';
+import '../../batches/widgets/batch_chips.dart';
+import '../models/order.dart';
+import '../models/order_list.dart';
+import 'order_labels.dart';
+
+/// Dòng đơn dùng chung (tab Đơn hàng, lịch sử đơn của khách): mã đơn, tên khách,
+/// ngày giờ hẹn (ĐỎ nếu quá hẹn mà chưa giao), Giao tận nơi / Khách tới lấy, số bánh,
+/// tổng tiền, nhãn (order_labels), người tạo. Bấm → chi tiết đơn.
+class OrderListTile extends StatelessWidget {
+  const OrderListTile({super.key, required this.order, this.showBatch = true, this.background});
+
+  final Order order;
+
+  /// Hiện nhãn tên đợt (trong nhóm đợt của tab Đơn hàng thì không lặp lại).
+  final bool showBatch;
+
+  /// Nền dòng (tab Đơn hàng: tông dòng của màu đợt). null = nền thẻ mặc định.
+  final Color? background;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final overdue = isOverdue(order);
+    final delivery = order.deliveryMethod == DeliveryMethod.delivery;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      color: background,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => context.push('/orders/${order.id}'),
+        // Đơn đặt thêm: vạch cam dọc bên trái (nền vẫn theo màu đợt) + nhãn cam.
+        child: Container(
+          decoration: order.isLateAddition
+              ? BoxDecoration(border: Border(left: BorderSide(color: lateAdditionColor, width: 5)))
+              : null,
+          padding: EdgeInsets.fromLTRB(order.isLateAddition ? 9 : 12, 12, 12, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      order.customerName ?? '(khách đã bị xóa)',
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    formatVnd(order.total),
+                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Icon(
+                    delivery ? Icons.local_shipping : Icons.storefront,
+                    size: 16,
+                    color: muted,
+                    semanticLabel: order.deliveryMethod.label,
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      order.dueText ?? 'Chưa hẹn ngày',
+                      style: TextStyle(
+                        color: overdue ? theme.colorScheme.error : muted,
+                        fontWeight: overdue ? FontWeight.w700 : null,
+                      ),
+                    ),
+                  ),
+                  Text('${order.itemCount} bánh', style: TextStyle(color: muted)),
+                ],
+              ),
+              const SizedBox(height: 6),
+              OrderLabels(order: order, showBatch: showBatch),
+              const SizedBox(height: 4),
+              Text(
+                [
+                  order.code,
+                  if (order.createdByName?.isNotEmpty ?? false) 'tạo bởi ${order.createdByName}',
+                ].join(' · '),
+                style: theme.textTheme.bodySmall?.copyWith(color: muted),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

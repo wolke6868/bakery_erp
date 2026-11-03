@@ -1,4 +1,5 @@
 import '../../../core/calc/batch_calc.dart';
+import '../../../core/theme/batch_palette.dart';
 import '../../../core/utils/vn_date.dart';
 import '../../orders/models/order.dart';
 
@@ -12,6 +13,7 @@ class Batch {
     this.expectedDate,
     this.note,
     this.createdAt,
+    this.colorIndex,
   });
 
   factory Batch.fromRow(Map<String, dynamic> r) => Batch(
@@ -22,6 +24,7 @@ class Batch {
     expectedDate: parseDateKey(r['expected_delivery_date'] as String?),
     note: r['note'] as String?,
     createdAt: r['created_at'] as String?,
+    colorIndex: r['color_index'] as int?,
   );
 
   final String id;
@@ -37,6 +40,14 @@ class Batch {
   final String? createdAt;
 
   /// "Thứ Bảy, 24/10" hoặc null.
+  /// Chỉ số màu đã lưu (batches.color_index); null = đợt cũ chưa chọn màu.
+  final int? colorIndex;
+
+  /// Màu đang dùng: màu đã lưu, hoặc màu suy ra ổn định từ id (lib/core/theme/batch_palette.dart).
+  int get effectiveColor => effectiveColorIndex(id, colorIndex, paletteSize: batchPalette.length);
+
+  BatchColor get color => batchColorAt(effectiveColor);
+
   String? get expectedText => formatDueDate(expectedDate, null);
 }
 
