@@ -14,6 +14,7 @@ import 'package:bakery_erp/features/orders/models/order_draft.dart';
 import 'package:bakery_erp/features/purchases/data/purchase_repository.dart';
 import 'package:bakery_erp/features/reports/screens/report_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:powersync/powersync.dart';
 
@@ -136,6 +137,23 @@ void main() {
     await tapText(tester, '2/2026');
     expect(find.text('Tháng 2/2026'), findsOneWidget);
     expect(find.text('Lời 1.950.000 đ'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Gửi báo cáo tháng (bước 6.2): xem trước + Sao chép.
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String?;
+      return null;
+    });
+    await tapText(tester, 'Gửi báo cáo tháng');
+    final preview = tester.widget<SelectableText>(find.byKey(const ValueKey('share_preview_text'))).data!;
+    expect(preview, startsWith('BÁO CÁO THÁNG 2/2026 (tạm tính: 1 đợt chưa hoàn thành)\n'));
+    expect(preview, contains('- Doanh thu: 2.250.000 đ (tăng 150% so với tháng trước)\n'));
+    expect(preview, contains('CÁC ĐỢT\n- Đợt B: lời 750.000 đ\n- Đợt A: lời 1.200.000 đ (tạm tính)\n'));
+    expect(preview, contains('BÁNH BÁN CHẠY\n1. Bánh tét: 15 bánh · 2.250.000 đ\n'));
+    await tapText(tester, 'Sao chép');
+    expect(copied, preview);
+    expect(find.text('Đã sao chép – dán vào Zalo'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

@@ -8,6 +8,7 @@ import '../../../core/calc/cooking_calc.dart';
 import '../../../core/calc/recipe_calc.dart';
 import '../../../core/data/calc_data_repository.dart';
 import '../../../core/platform/local_prefs.dart';
+import '../../../core/share/summary_texts.dart';
 import '../../../core/calc/order_calc.dart';
 import '../../../core/calc/profit_calc.dart';
 import '../../../core/theme/payment_palette.dart';
@@ -15,6 +16,7 @@ import '../../../core/utils/vn_number.dart';
 import '../../../core/widgets/catalog/catalog_widgets.dart';
 import '../../../core/widgets/collapsible_section.dart';
 import '../../../core/widgets/requirements_view.dart';
+import '../../../core/widgets/share_preview_sheet.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../orders/data/order_routes.dart';
 import '../../orders/models/order.dart';
@@ -86,7 +88,7 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
     });
   }
 
-  /// Mục "Đi chợ (N phiếu)" + nút "🛒 Đi chợ" / hộp nhắc "Còn thiếu N món" + "Đi chợ bổ sung".
+  /// Mục "Đi chợ (N phiếu)" + nút "Đi chợ" / hộp nhắc "Còn thiếu N món" + "Đi chợ bổ sung".
   List<Widget> _shoppingSection(BuildContext context, Batch batch) {
     _watchShopping(batch.storeId);
     final theme = Theme.of(context);
@@ -163,7 +165,7 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
   StreamSubscription<BatchProfit>? _profitSub;
   BatchProfit? _profit;
 
-  /// Mục "💰 Lời / lỗ": có ở MỌI trạng thái; đợt Hoàn thành → mở sẵn + đặt lên trên cùng (khóa theo
+  /// Mục "Lời / lỗ": có ở MỌI trạng thái; đợt Hoàn thành → mở sẵn + đặt lên trên cùng (khóa theo
   /// trạng thái Hoàn thành để tự mở khi vừa Hoàn thành).
   Widget _profitSection(Batch batch) {
     _profitSub ??= const ProfitRepository().watchBatchProfit(widget.batchId, batch.storeId).listen((p) {
@@ -246,6 +248,43 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
     _expenseSub?.cancel();
     _profitSub?.cancel();
     super.dispose();
+  }
+
+  /// "Gửi tổng kết đợt" (bước 6.2): chọn phần (tick sẵn theo trạng thái, nhớ trên máy theo trạng
+  /// thái) → xem trước → Chia sẻ / Sao chép. Chỉ GHÉP CHỮ từ số liệu màn đang có (summary_texts).
+  Future<void> _shareSummary(BatchWithOrders data) async {
+    final batch = data.batch;
+    final prefKey = 'batch_summary_parts_${batch.status.code}';
+    final rounds = _rounds ?? const <CookingRound>[];
+    final cookedItems = rounds.expand((r) => r.cookedItems).toList();
+    final valid = data.orders.where((o) => o.status.isValid).toList();
+    final summaryData = BatchSummaryData(
+      name: batch.name,
+      status: batch.status,
+      expectedDate: batch.expectedDate,
+      summary: data.summary,
+      cookingRows: cookingRows(
+        data.summary.products,
+        cookedByProduct(cookedItems),
+        names: {for (final i in cookedItems) i.productId: i.name ?? ''},
+      ),
+      hasCookingRounds: rounds.isNotEmpty,
+      toBuy: _shopping?.toBuy,
+      delivered: valid.where((o) => o.status == OrderStatus.delivered).length,
+      paid: valid.fold(0, (sum, o) => sum + o.paidAmount),
+      due: valid.fold(0, (sum, o) => sum + o.amountDue),
+      profit: _profit,
+    );
+    final now = DateTime.now().toUtc();
+    await showSharePreviewSheet<SummaryPart>(
+      context,
+      title: 'Gửi tổng kết đợt',
+      options: SummaryPart.values,
+      initial: decodeSummaryParts(readLocalPref(prefKey)) ?? defaultSummaryParts(batch.status),
+      labelOf: (p) => p.label,
+      buildText: (parts) => batchSummaryText(summaryData, parts, nowUtc: now),
+      onChanged: (parts) => writeLocalPref(prefKey, encodeSummaryParts(parts)),
+    );
   }
 
   /// Mở form ghi số đã nấu (thêm lượt / sửa lượt [round]).
@@ -771,7 +810,7 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
               label: Text('Lùi về "${previous.label}"'),
             ),
           ),
-        // ---- 🛒 Đi chợ (đợt chưa Hoàn thành, mọi chế độ) ----
+        // ---- Đi chợ (đợt chưa Hoàn thành, mọi chế độ) ----
         if (batch.status != BatchStatus.completed)
           Padding(
             padding: const EdgeInsets.only(top: 4),
@@ -784,6 +823,19 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
               ),
             ),
           ),
+
+        // ---- Gửi tổng kết đợt (mọi trạng thái, bước 6.2) ----
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () => _shareSummary(data),
+              icon: const Icon(Icons.summarize_outlined),
+              label: const Text('Gửi tổng kết đợt'),
+            ),
+          ),
+        ),
 
         // ---- Đơn trong đợt ----
         // Đợt "Đang giao" / "Hoàn thành": CHẾ ĐỘ GIAO BÁNH (bước 3.6d); trạng thái khác: danh sách đơn.

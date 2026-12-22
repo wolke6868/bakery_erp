@@ -104,6 +104,9 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
   - BatchRepository.setStatus ghi completed_at = bây giờ khi VÀO Hoàn thành (đã Hoàn thành thì giữ), trạng thái khác → null.
   - Màn: chọn tháng ‹ Tháng M/YYYY › (mặc định tháng hiện tại giờ VN; bấm giữa → hộp chọn năm + 12 tháng); thẻ tổng (Doanh thu, Lời / lỗ chữ to xanh / đỏ, "▲/▼ X% so với tháng trước" – ẩn khi tháng trước không có đợt hoặc bằng 0; số đợt · đơn hợp lệ · bánh; Đã thu / Còn phải thu; nhãn "Tạm tính: N đợt chưa hoàn thành"); bảng các đợt (chip màu + trạng thái, doanh thu, lời / lỗ – bấm mở chi tiết đợt); Bánh bán chạy + Topping (số nhiều → ít; doanh thu bánh không kể topping); Chi phí (đi chợ, chi phí khác, giá vốn công thức, hao hụt / dư); cảnh báo gộp Chưa có giá / giá tạm; mục thu gọn "12 tháng gần nhất" (bấm 1 tháng → chuyển tháng); nhóm "Chưa xác định tháng" (bấm → sửa đợt để đặt ngày giao).
   - Bảng bấm được từng dòng (_TapTable trong report_screen) giữ kiểu StripedTable (StripedTable không có ô widget / bấm dòng).
+- GỬI TỔNG KẾT NỘI BỘ (bước 6.2, không migration): hàm thuần lib/core/share/summary_texts.dart (SummaryPart, defaultSummaryParts, encode / decodeSummaryParts, BatchSummaryData, batchSummaryText, monthReportText) – CHỈ ghép chữ từ kết quả batch_calc / cooking_calc / purchase_calc / profit_calc / report_calc, KHÔNG tính lại. Bảng dùng chung lib/core/widgets/share_preview_sheet.dart (showSharePreviewSheet: ô tick → xem trước tự cập nhật → "Chia sẻ" (shareOrCopy, lib/core/platform/share_text.dart) / "Sao chép"; không hỗ trợ chia sẻ → sao chép + "Đã sao chép – dán vào Zalo"). Test: test/core/share/summary_texts_test.dart (so khớp nguyên văn), profit_section_test, report_screen_test.
+  - Chi tiết đợt (mọi trạng thái): nút "Gửi tổng kết đợt" → 6 phần chọn được (1 Đơn hàng & số bánh, 2 Nấu bánh, 3 Còn cần mua, 4 Tiến độ giao, 5 Tiền, 6 Lời / lỗ); tick sẵn: Lên đơn 1,3,5 · Nấu bánh 1,2,3,5 · Đang giao 1,4,5 · Hoàn thành 1,5,6; lựa chọn nhớ trên máy theo trạng thái (local_prefs "batch_summary_parts_<trạng thái>"). Món còn cần mua lấy từ BatchShopping.toBuy (số lượng theo đơn vị mua, làm tròn lên).
+  - Màn Báo cáo tháng: nút "Gửi báo cáo tháng" → xem trước + Chia sẻ / Sao chép (top 5 bánh bán chạy).
 - CHI TIẾT ĐỢT – CHẾ ĐỘ NẤU BÁNH (bước 4.1): đợt "Nấu bánh" ĐỔI BỐ CỤC (giống cách chế độ giao bánh làm); "Lên đơn" giữ bố cục cũ, không có phần lượt nấu. Bảng cooking_rounds / cooking_round_items có sẵn (không migration). Logic thuần: lib/core/calc/cooking_calc.dart (cookedByProduct, cookingRows, CookingRow.missing / isSurplus, CookingProgress, sortCookingRows, nextRoundNo, validateCookedQuantities); dữ liệu: lib/features/batches/data/cooking_repository.dart (watchByBatch – NGHE 1 LẦN trong State; save thêm / sửa lượt trong 1 transaction, round_no tự tăng, dòng 0 không lưu; delete kèm dòng); form: lib/features/batches/screens/cooking_round_form_screen.dart. Test: test/core/calc/cooking_calc_test.dart, test/features/batches/cooking_repository_test.dart, cooking_mode_test.dart (390px, chữ 130%).
   - Bảng "Bánh cần nấu" (chỉ đơn hợp lệ, Chính / Thêm / Tổng) thêm cột "Đã nấu" và "Còn thiếu" (= Tổng − Đã nấu; âm → "Dư N" màu xanh); cột số chia theo tỷ lệ để không tràn. Chưa có lượt nấu → ẩn 2 cột, hiện dòng nhỏ "Chưa ghi số đã nấu (không bắt buộc)". Sắp xếp theo tên / số lượng như cũ.
   - Tiến độ ước chừng "Đã nấu ~X/Y bánh" + thanh tiến độ (chỉ khi đã có lượt): X = Σ min(đã nấu, cần nấu) từng loại – nấu dư 1 loại không bù loại khác.
@@ -257,10 +260,11 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
 
 ### 4.7 Báo cáo & chia sẻ
 - Báo cáo tháng: doanh thu, lợi nhuận, bánh bán chạy.
-- Chia sẻ thông tin đơn và danh sách đi chợ qua Zalo (dạng chữ hoặc ảnh, qua menu chia sẻ của máy).
+- Gửi tổng kết nội bộ (đợt, báo cáo tháng) vào nhóm Zalo của chủ quán, dạng chữ, qua menu chia sẻ của máy (xem bước 6.2).
 - QUYẾT ĐỊNH ĐÃ CHỐT – GIAI ĐOẠN 6:
   - KHÔNG làm Sổ thu tiền.
-  - Chia sẻ DẠNG CHỮ qua menu chia sẻ của máy (miễn phí, KHÔNG dùng API Zalo): đơn hàng, Cần mua, danh sách giao.
+  - Chia sẻ DẠNG CHỮ qua menu chia sẻ của máy (miễn phí, KHÔNG dùng API Zalo) – nội dung theo bước 6.2 (chỉ tổng kết nội bộ).
+- QUYẾT ĐỊNH ĐÃ CHỐT – GỬI TỔNG KẾT (bước 6.2): KHÔNG gửi gì cho khách. Chỉ gửi bản TỔNG KẾT NỘI BỘ vào nhóm Zalo của chủ quán, dạng chữ, qua menu chia sẻ của máy (không hỗ trợ thì sao chép + báo "Đã sao chép – dán vào Zalo"). Tin nhắn KHÔNG dùng emoji, tiền dạng "1.500.000 đ", ngày tiếng Việt (vn_date). Đầu tin "TỔNG KẾT ĐỢT: {tên} ({trạng thái})" + ngày giao dự kiến (nếu có); cuối tin "Tạo lúc: …". Lời / lỗ đợt chưa Hoàn thành ghi "(tạm tính)".
 - QUYẾT ĐỊNH ĐÃ CHỐT – BÁO CÁO THÁNG (bước 6.1):
   - Doanh thu và lời / lỗ tính THEO ĐỢT (cộng kết quả lời / lỗ từng đợt, cùng cách tính 4.6).
   - Đợt thuộc tháng của NGÀY GIAO DỰ KIẾN; không có thì theo NGÀY HOÀN THÀNH (batches.completed_at, giờ Việt Nam); chưa có cả hai → nhóm "Chưa xác định tháng".
@@ -292,7 +296,7 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
    - 5.4 Test tổng Giai đoạn 5 ✅ XONG.
 6. Báo cáo + chia sẻ Zalo ← ĐANG LÀM
    - 6.1 Báo cáo tháng ✅ XONG (đã test, đã chạy 0011).
-   - 6.2 Chia sẻ dạng chữ qua Zalo (đơn hàng, Cần mua, danh sách giao).
+   - 6.2 Gửi tổng kết nội bộ vào nhóm Zalo của chủ quán (tổng kết đợt, báo cáo tháng; dạng chữ, không gửi cho khách) ← xong phần code, chờ test.
    - 6.3 Test tổng Giai đoạn 6.
 7. Kiểm thử + đưa web lên mạng
 8. (Tùy chọn) Lên đơn từ tin nhắn Zalo

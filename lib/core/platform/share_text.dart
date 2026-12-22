@@ -10,7 +10,7 @@ Future<void> shareOrCopy(BuildContext context, String text) async {
   await Clipboard.setData(ClipboardData(text: text));
   if (context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Đã sao chép. Mở Zalo và dán để gửi.')),
+      const SnackBar(content: Text('Đã sao chép – dán vào Zalo')),
     );
   }
 }

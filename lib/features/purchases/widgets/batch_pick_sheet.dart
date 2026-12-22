@@ -112,7 +112,7 @@ Future<List<String>?> pickPurchaseBatches(
   );
 }
 
-/// "🛒 Đi chợ" từ chi tiết đợt: chọn đợt (mặc định đợt đang mở) → tạo phiếu (ngày = bây giờ) → mở
+/// "Đi chợ" từ chi tiết đợt: chọn đợt (mặc định đợt đang mở) → tạo phiếu (ngày = bây giờ) → mở
 /// màn đi chợ. [onlyThisBatch] = "Đi chợ bổ sung": tạo ngay phiếu chỉ gắn đợt này.
 Future<void> startShopping(BuildContext context, Batch batch, {bool onlyThisBatch = false}) async {
   final ids = onlyThisBatch

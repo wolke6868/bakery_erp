@@ -136,12 +136,15 @@ class BatchPurchaseShare {
 
 /// Đi chợ của 1 đợt: các phiếu gắn đợt (mới nhất trước) + tiền chia cho đợt + số món còn thiếu.
 class BatchShopping {
-  const BatchShopping({required this.shares, required this.missingCount});
+  const BatchShopping({required this.shares, required this.missingCount, this.toBuy = const []});
 
   final List<BatchPurchaseShare> shares;
 
   /// Số món Nguyên liệu / Vật tư đợt này còn cần mua (sau mọi phiếu đã chia).
   final int missingCount;
+
+  /// Món còn cần mua: lượng CÒN CẦN theo đơn vị gốc (gửi tổng kết đợt – bước 6.2).
+  final List<MaterialTotal> toBuy;
 
   int get total => shares.fold(0, (n, s) => n + s.amount);
 }
@@ -166,10 +169,11 @@ BatchShopping buildBatchShopping({
       ),
   ];
   final alloc = allocationFor([batchId], purchases, needs)[batchId] ?? const {};
-  final missing = needs.of(batchId).entries.where((e) {
-    final ingredient = needs.calc.ingredients[e.key];
-    if (ingredient == null || ingredient.kind == IngredientKind.semi) return false;
-    return remainingToBuy(e.value, alloc[e.key]?.baseQuantity ?? 0) > 0;
-  }).length;
-  return BatchShopping(shares: shares, missingCount: missing);
+  final toBuy = <MaterialTotal>[
+    for (final e in needs.of(batchId).entries)
+      if (needs.calc.ingredients[e.key] case final ingredient? when ingredient.kind != IngredientKind.semi)
+        if (remainingToBuy(e.value, alloc[e.key]?.baseQuantity ?? 0) case final left when left > 0)
+          MaterialTotal(ingredient, left),
+  ];
+  return BatchShopping(shares: shares, missingCount: toBuy.length, toBuy: toBuy);
 }

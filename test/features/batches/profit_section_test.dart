@@ -179,5 +179,22 @@ void main() {
     // Thẻ đợt Hoàn thành: lời / lỗ.
     final profits = await tester.runAsync(() => const ProfitRepository().loadCompletedProfits('s1'));
     expect(profits, {batchId: 11590000});
+
+    // Gửi tổng kết đợt (bước 6.2): đợt Hoàn thành tick sẵn 1, 5, 6; tick thêm "Tiến độ giao".
+    await tapText(tester, 'Gửi tổng kết đợt');
+    String preview() => tester.widget<SelectableText>(find.byKey(const ValueKey('share_preview_text'))).data!;
+    expect(preview(), startsWith('TỔNG KẾT ĐỢT: Đợt Tết (Hoàn thành)\n'));
+    expect(preview(), contains('ĐƠN HÀNG\n- 2 đơn hợp lệ · 100 bánh\n- Bánh tét nhân đậu: 100 (đặt thêm 10)\n'));
+    expect(preview(), contains('TIỀN\n- Doanh thu: 15.000.000 đ\n- Đã thu: 0 đ\n- Còn phải thu: 15.000.000 đ\n'));
+    expect(
+      preview(),
+      contains('LỜI / LỖ\n- Lời: 11.590.000 đ\n- Tiền đi chợ: 2.410.000 đ\n- Chi phí khác: 1.000.000 đ\n'),
+    );
+    expect(preview(), isNot(contains('GIAO HÀNG')));
+    await tapText(tester, 'Tiến độ giao');
+    expect(preview(), contains('GIAO HÀNG\n- Đã giao 0/2 đơn\n'));
+    expect(find.text('Chia sẻ'), findsOneWidget);
+    expect(find.text('Sao chép'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

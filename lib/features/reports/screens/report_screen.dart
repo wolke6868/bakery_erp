@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/calc/report_calc.dart';
+import '../../../core/share/summary_texts.dart';
 import '../../../core/utils/vn_number.dart';
 import '../../../core/widgets/catalog/catalog_widgets.dart';
 import '../../../core/widgets/collapsible_section.dart';
+import '../../../core/widgets/share_preview_sheet.dart';
 import '../../../core/widgets/striped_table.dart';
 import '../../../core/widgets/warning_box.dart';
 import '../../batches/data/profit_repository.dart';
@@ -95,6 +97,23 @@ class _ReportViewState extends State<ReportView> {
                 _monthBar(context),
                 const SizedBox(height: 8),
                 _SummaryCard(report: report, previous: previous),
+                // Gửi báo cáo tháng vào nhóm Zalo nội bộ (bước 6.2).
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => showSharePreviewSheet<Never>(
+                        context,
+                        title: 'Gửi báo cáo tháng',
+                        buildText: (_) =>
+                            monthReportText(report, previous, nowUtc: widget.nowUtc ?? DateTime.now().toUtc()),
+                      ),
+                      icon: const Icon(Icons.summarize_outlined),
+                      label: const Text('Gửi báo cáo tháng'),
+                    ),
+                  ),
+                ),
                 if (report.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 16),
