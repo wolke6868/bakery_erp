@@ -1,6 +1,8 @@
 # Bakery ERP
 
-**Hệ thống quản lý cho các cơ sở làm đồ ăn theo đơn đặt trước và sản xuất theo mẻ / đợt** (tiệm bánh, bánh tét – bánh chưng, giò chả, chè, xôi, món ăn gia đình đặt trước…). Nhiều cửa hàng, nhiều nhân viên, dùng được cả khi mất mạng.
+**Hệ thống quản lý đơn đặt trước và sản xuất theo đợt: gom đơn, tính nguyên liệu theo công thức, ghi chi phí đi chợ, theo dõi giao hàng – thu tiền và lời/lỗ thực tế.** Nhiều cửa hàng, nhiều nhân viên, dùng được khi mất mạng.
+
+Thực hiện: 2026 · Tác giả: VanVo
 
 > Demo: https://bakery-erp-test.netlify.app (gói miễn phí, có thể cần vài phút để khởi động lại)
 
@@ -24,7 +26,7 @@ Sổ tay và Excel khó theo kịp: đơn đến liên tục, đơn thêm sau kh
 |---|---|
 | Tiệm bánh ngọt | Bánh sinh nhật, bánh kem đặt trước, topping tùy chọn |
 | Bánh tét / bánh chưng mùa Tết | Gom đơn theo đợt, nấu 2–3 ngày mỗi đợt |
-| Giò chả, đồ nguội | Làm theo mẻ, đặt trước theo kg |
+| Giò chả, đồ nguội | Làm theo mẻ, đặt trước theo cây / đòn |
 | Chè, xôi, món đặt trước | Nấu theo mẻ lớn, giao theo giờ hẹn |
 
 **Điểm chung:** đặt trước, làm theo đợt, nguyên liệu có công thức, giá chợ biến động, thu tiền nhiều lần.
@@ -111,6 +113,7 @@ App đọc và ghi vào cơ sở dữ liệu trên máy nên chạy bình thư�
 
 - Đổi tên gọi "sản phẩm" và "đợt" theo từng loại hình kinh doanh.
 - Hỗ trợ đơn vị tiền và ngôn ngữ khác (hiện chỉ có tiếng Việt và VND).
+- Bán theo cân (kg, lạng) với số lượng lẻ.
 - Bot nhận đơn từ tin nhắn Zalo.
 
 ## Cách làm dự án
@@ -132,7 +135,7 @@ dart run tool/serve_web.dart        # chạy thử tại http://localhost:8080
 
 # English summary
 
-**Bakery ERP** is an offline-first, multi-store management system for food businesses that work on **pre-orders and batch production**: bakeries, Tết sticky-rice cakes (bánh tét / bánh chưng), Vietnamese cold cuts, sweet soups, sticky rice, and home-cooked pre-order meals.
+**Bakery ERP** is an offline-first, multi-store system for managing **pre-orders and batch production**: grouping orders, computing ingredient needs from recipes, logging market-trip costs, tracking delivery and payments, and reporting real profit/loss. Multiple stores and staff; works offline. Built in 2026 by VanVo.
 
 **The workflow it covers:** take pre-orders → group them into production batches → compute ingredient needs from recipes (including semi-finished goods) → record market trips at real, fluctuating prices → track production rounds → deliver and collect payments in several installments → get real profit/loss per batch and per month.
 
@@ -144,7 +147,7 @@ dart run tool/serve_web.dart        # chạy thử tại http://localhost:8080
 
 **Security:** the publishable key and URLs in `app_config.dart` are public by design for a browser app; data is protected by RLS. No secret keys are in the repo.
 
-**Not done yet:** configurable terminology per business type, other currencies / languages, and a Zalo order-taking bot.
+**Not done yet:** configurable terminology per business type, other currencies / languages, selling by weight (kg, fractional quantities), and a Zalo order-taking bot.
 
 **How it was built:** I acted as product owner, business analyst and project manager; the code was written with Claude Code in small, tested steps. Specs and business decisions live in [CLAUDE.md](CLAUDE.md) and [docs/database.md](docs/database.md).
 
