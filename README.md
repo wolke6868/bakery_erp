@@ -4,10 +4,17 @@
 
 **Hệ thống quản lý đơn đặt trước và sản xuất theo đợt: gom đơn, tính nguyên liệu theo công thức, ghi chi phí đi chợ, theo dõi giao hàng – thu tiền và lời / lỗ thực tế.** Nhiều cửa hàng, nhiều nhân viên, dùng được khi mất mạng.
 
-Thực hiện: 2026 · Tác giả: VanVo
+Thực hiện: 10/2026 – 12/2026 · Tác giả: VanVo
 
 > Demo: https://bakery-erp-test.netlify.app (gói miễn phí, có thể cần vài phút để khởi động lại)
-> Tài khoản dùng thử: (sẽ bổ sung)
+
+## Ảnh chụp màn hình
+
+| Đơn hàng | Đợt sản xuất | Giao hàng |
+|---|---|---|
+| ![Đơn hàng](docs/screenshots/orders.png) | ![Đợt](docs/screenshots/batch.png) | ![Giao hàng](docs/screenshots/delivery.png) |
+| **Đi chợ** | **Lời / lỗ** | **Báo cáo tháng** |
+| ![Đi chợ](docs/screenshots/shopping.png) | ![Lời lỗ](docs/screenshots/profit.png) | ![Báo cáo](docs/screenshots/report.png) |
 
 ## Vai trò của tôi
 
@@ -17,7 +24,7 @@ Thực hiện: 2026 · Tác giả: VanVo
 - Chia việc thành từng bước nhỏ và giao cho Claude Code viết code. Đặc tả và quyết định nằm trong [CLAUDE.md](CLAUDE.md) và [docs/database.md](docs/database.md).
 - Kiểm thử trên thiết bị thật (Android, iPad), nhiều máy cùng lúc và khi mất mạng.
 
-**Số liệu:** 21 bảng · 10 file migration · 281 test tự động · 44 commit · khoảng 10 tuần (12/10 – 22/12/2026).
+**Số liệu:** 21 bảng · 10 file migration · 281 test tự động · 45 commit · khoảng 10 tuần (12/10 – 22/12/2026).
 
 ## Bài toán
 
@@ -82,22 +89,12 @@ Trong README dùng từ chung "sản phẩm" và "đợt sản xuất". Giao di�
 - Mỗi người một tài khoản, có thể thuộc nhiều cửa hàng.
 - Nhân viên nhập mã cửa hàng để xin vào, chủ quán duyệt. Người bị cho nghỉ mất quyền ngay.
 
-## Ảnh chụp màn hình
-
-| Đơn hàng | Đợt sản xuất | Giao hàng |
-|---|---|---|
-| ![Đơn hàng](docs/screenshots/orders.png) | ![Đợt](docs/screenshots/batch.png) | ![Giao hàng](docs/screenshots/delivery.png) |
-| **Đi chợ** | **Lời / lỗ** | **Báo cáo tháng** |
-| ![Đi chợ](docs/screenshots/shopping.png) | ![Lời lỗ](docs/screenshots/profit.png) | ![Báo cáo](docs/screenshots/report.png) |
-
-## Công nghệ
+## Công nghệ và kiến trúc
 
 - **Flutter Web** dạng PWA (cài lên màn hình chính điện thoại)
 - **Supabase**: Postgres, Auth, Row Level Security
 - **PowerSync**: offline-first, đồng bộ hai chiều
 - **Netlify**: phục vụ giao diện app
-
-## Kiến trúc
 
 ```mermaid
 flowchart LR
@@ -108,21 +105,15 @@ flowchart LR
 
 App đọc và ghi vào cơ sở dữ liệu trên máy nên chạy bình thường khi mất mạng. Khi có mạng, PowerSync tự đồng bộ với máy chủ. Xung đột: bản ghi sau cùng thắng.
 
-## Điểm kỹ thuật đáng chú ý
-
-- Offline-first: thay đổi bị máy chủ từ chối không bị bỏ qua im lặng, mà được lưu lại và báo cho người dùng biết vì sao.
-- Row Level Security tách dữ liệu theo cửa hàng, có script kiểm thử ([supabase/tests/rls_test.sql](supabase/tests/rls_test.sql)).
-- Service worker tự viết để mở lại app khi mất mạng, build không phụ thuộc CDN ([tool/build_web.dart](tool/build_web.dart)).
-- Xử lý lỗi bộ gõ tiếng Việt (Unikey, EVKey, Telex) trên Flutter Web khi nhập số và tiền.
-- Bộ tính giá vốn, lời / lỗ, chia chi phí và chia tiền phiếu đi chợ là hàm thuần có unit test. Hiện có **281 test** đạt.
-
 ## Quyết định kỹ thuật
 
 - **PWA thay vì app native:** nhân viên dùng lẫn Android và iPhone, không có máy Mac để build iOS, và PWA cập nhật tức thì mà không cần qua cửa hàng ứng dụng.
-- **Làm bản thử offline trước khi xây app:** đây là rủi ro lớn nhất của dự án. Bản thử phát hiện sớm Flutter Web không tự cache để mở lại khi mất mạng, nên dự án tự sinh service worker riêng để mở lại app khi mất mạng.
-- **Offline-first với PowerSync:** mọi thao tác ghi vào cơ sở dữ liệu trên máy rồi mới đồng bộ, nên dùng được ở nơi sóng yếu. Xung đột xử lý theo quy tắc "bản ghi sau cùng thắng" vì đơn giản và đủ dùng cho tiệm nhỏ.
-- **Ô số chỉ định dạng khi rời ô:** định dạng tự động lúc đang gõ xung đột với bộ gõ tiếng Việt (Unikey, EVKey) và làm lặp số, ví dụ "335.000". Nên chỉ chèn dấu chấm khi người dùng rời ô.
-- **Không lưu số liệu tính được:** tổng tiền đơn, trạng thái thanh toán, còn thiếu, lời / lỗ đều tự tính từ dữ liệu gốc. Nhờ đó không bao giờ bị lệch giữa các máy và sửa một đơn không để lại số cũ.
+- **Làm bản thử offline trước khi xây app:** đây là rủi ro lớn nhất của dự án. Bản thử phát hiện sớm Flutter Web không tự lưu sẵn file để mở lại khi mất mạng, nên dự án tự viết service worker riêng và build không phụ thuộc CDN ([tool/build_web.dart](tool/build_web.dart)).
+- **Offline-first với PowerSync:** mọi thao tác ghi vào cơ sở dữ liệu trên máy rồi mới đồng bộ, nên dùng được ở nơi sóng yếu. Xung đột xử lý theo quy tắc "bản ghi sau cùng thắng" vì đơn giản và đủ dùng cho tiệm nhỏ. Thay đổi bị máy chủ từ chối không bị bỏ qua im lặng mà được lưu lại và báo cho người dùng biết vì sao.
+- **Tách dữ liệu từng cửa hàng bằng RLS:** chỉ thành viên đã được duyệt của cửa hàng mới đọc và ghi được. Chính sách có script kiểm thử ([supabase/tests/rls_test.sql](supabase/tests/rls_test.sql)).
+- **Ô số chỉ định dạng khi rời ô:** định dạng tự động lúc đang gõ xung đột với bộ gõ tiếng Việt (Unikey, EVKey, Telex) và làm lặp số, ví dụ "335.000". Nên chỉ chèn dấu chấm khi người dùng rời ô.
+- **Không lưu số liệu tính được:** tổng tiền đơn, trạng thái thanh toán, còn thiếu, lời / lỗ đều tự tính từ dữ liệu gốc. Nhờ đó không bị lệch giữa các máy và sửa một đơn không để lại số cũ.
+- **Bộ tính là hàm thuần có unit test:** giá vốn, lời / lỗ, chia chi phí và chia tiền phiếu đi chợ tách khỏi giao diện. Toàn dự án hiện có **281 test** đạt.
 
 ## Bảo mật
 
@@ -130,14 +121,14 @@ App đọc và ghi vào cơ sở dữ liệu trên máy nên chạy bình thư�
 - Dữ liệu được bảo vệ bằng Row Level Security: chỉ thành viên đã được duyệt của cửa hàng mới đọc và ghi được.
 - Không có khóa bí mật nào (service_role, mật khẩu, token) trong repo.
 
-## Hướng mở rộng (chưa làm)
+## Hướng phát triển tiếp theo
 
 - Đổi tên gọi "sản phẩm" và "đợt" theo từng loại hình kinh doanh.
 - Hỗ trợ đơn vị tiền và ngôn ngữ khác (hiện chỉ có tiếng Việt và VND).
 - Bán theo cân (kg, lạng) với số lượng lẻ.
 - Bot nhận đơn từ tin nhắn Zalo.
 
-## Chạy trên máy
+## Cài đặt (dành cho lập trình viên)
 
 Cần Flutter SDK. Để chạy với dự án Supabase / PowerSync của riêng bạn: tạo dự án, chạy các file trong [supabase/migrations/](supabase/migrations/), triển khai [powersync/sync-streams.yaml](powersync/sync-streams.yaml), rồi thay các giá trị trong [app_config.dart](lib/core/config/app_config.dart) bằng của dự án bạn.
 
@@ -152,7 +143,11 @@ dart run tool/serve_web.dart        # chạy thử tại http://localhost:8080
 
 # English summary
 
-**Bakery ERP** is an offline-first, multi-store system for managing **pre-orders and batch production**: grouping orders, computing ingredient needs from recipes, logging market-trip costs, tracking delivery and payments, and reporting real profit/loss. Multiple stores and staff; works offline. Built in 2026 by VanVo.
+**Bakery ERP** is an offline-first, multi-store system for managing **pre-orders and batch production**: grouping orders, computing ingredient needs from recipes, logging market-trip costs, tracking delivery and payments, and reporting real profit/loss. Multiple stores and staff; works offline. Built Oct–Dec 2026 by VanVo.
+
+**My role:** I wrote the specs and business rules, designed the database (21 tables) and the RLS security policy, made the architecture decisions, split the work into small steps for Claude Code to implement, and tested on real devices (Android, iPad, several devices at once, offline). Specs and decisions live in [CLAUDE.md](CLAUDE.md) and [docs/database.md](docs/database.md).
+
+**Numbers:** 21 tables · 10 migrations · 281 automated tests · 45 commits · about 10 weeks (12 Oct – 22 Dec 2026).
 
 **The workflow it covers:** take pre-orders → group them into production batches → compute ingredient needs from recipes (including semi-finished goods) → record market trips at real, fluctuating prices → track production rounds → deliver and collect payments in several installments → get real profit/loss per batch and per month.
 
@@ -160,16 +155,10 @@ dart run tool/serve_web.dart        # chạy thử tại http://localhost:8080
 
 **Stack:** Flutter Web (PWA), Supabase (Postgres, Auth, Row Level Security), PowerSync (offline-first sync), Netlify. The app writes to a local SQLite database and syncs when online; rejected changes are surfaced to the user rather than dropped.
 
-**Highlights:** per-store data isolation via RLS with a test script, a hand-written service worker for offline start-up, Vietnamese IME workarounds on Flutter Web, and pure, unit-tested cost / profit / expense-splitting logic (281 tests passing).
+**Key decisions:** PWA instead of native apps (mixed Android/iPhone staff, no Mac, instant updates); an offline prototype built first as the biggest risk, which led to a hand-written service worker; offline-first sync with "last write wins"; per-store isolation with RLS and a test script; number fields formatted only on blur to avoid Vietnamese IME bugs; no stored derived values (totals and payment status are computed); pure, unit-tested cost / profit / expense-splitting logic (281 tests passing).
 
 **Security:** the publishable key and URLs in `app_config.dart` are public by design for a browser app; data is protected by RLS. No secret keys are in the repo.
 
-**Not done yet:** configurable terminology per business type, other currencies / languages, selling by weight (kg, fractional quantities), and a Zalo order-taking bot.
-
-**My role:** I wrote the specs and business rules, designed the database (21 tables) and the RLS security policy, made the architecture decisions, split the work into small steps for Claude Code to implement, and tested on real devices (Android, iPad, several devices at once, offline). Specs and decisions live in [CLAUDE.md](CLAUDE.md) and [docs/database.md](docs/database.md).
-
-**Numbers:** 21 tables · 10 migrations · 281 automated tests · 44 commits · about 10 weeks (12 Oct – 22 Dec 2026).
-
-**Key decisions:** PWA instead of native apps (mixed Android/iPhone staff, no Mac, instant updates); an offline prototype built first as the biggest risk; offline-first sync with "last write wins"; number fields formatted only on blur to avoid Vietnamese IME bugs; no stored derived values (totals and payment status are computed).
+**Roadmap:** configurable terminology per business type, other currencies and languages, selling by weight (kg, fractional quantities), and a Zalo order-taking bot.
 
 **Demo:** https://bakery-erp-test.netlify.app (free tier – may need a few minutes to wake up).
