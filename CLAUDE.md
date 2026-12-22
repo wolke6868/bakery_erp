@@ -296,8 +296,8 @@ Khách → Đơn hàng → gom vào Đợt bánh → tính nguyên liệu cần 
    - 5.4 Test tổng Giai đoạn 5 ✅ XONG.
 6. Báo cáo + chia sẻ Zalo ← ĐANG LÀM
    - 6.1 Báo cáo tháng ✅ XONG (đã test, đã chạy 0011).
-   - 6.2 Gửi tổng kết nội bộ vào nhóm Zalo của chủ quán (tổng kết đợt, báo cáo tháng; dạng chữ, không gửi cho khách) ← xong phần code, chờ test.
-   - 6.3 Test tổng Giai đoạn 6.
+   - 6.2 Gửi tổng kết nội bộ vào nhóm Zalo của chủ quán (tổng kết đợt, báo cáo tháng; dạng chữ, không gửi cho khách) ✅ XONG (đã test trên điện thoại).
+   - 6.3 Test tổng Giai đoạn 6 ← ĐANG LÀM.
 7. Kiểm thử + đưa web lên mạng
 8. (Tùy chọn) Lên đơn từ tin nhắn Zalo
 
