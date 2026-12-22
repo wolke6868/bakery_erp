@@ -7,6 +7,7 @@
 Thực hiện: 10/2026 – 12/2026 · Tác giả: VanVo
 
 > Demo: https://bakery-erp-test.netlify.app (gói miễn phí, có thể cần vài phút để khởi động lại)
+> Tài khoản dùng thử: demo@example.com / Demo2026! (dữ liệu mẫu, có thể bị sửa – được khôi phục định kỳ)
 
 ## Ảnh chụp màn hình
 
@@ -103,7 +104,7 @@ flowchart LR
   Netlify["Netlify"] -- "phục vụ giao diện app" --> Phone
 ```
 
-App đọc và ghi vào cơ sở dữ liệu trên máy nên chạy bình thường khi mất mạng. Khi có mạng, PowerSync tự đồng bộ với máy chủ. Xung đột: bản ghi sau cùng thắng.
+App đọc và ghi vào cơ sở dữ liệu trên máy nên chạy bình thường khi mất mạng. Khi có mạng, PowerSync tự đồng bộ với máy chủ.
 
 ## Quyết định kỹ thuật
 
@@ -118,8 +119,7 @@ App đọc và ghi vào cơ sở dữ liệu trên máy nên chạy bình thư�
 ## Bảo mật
 
 - Publishable key và các URL trong [app_config.dart](lib/core/config/app_config.dart) là giá trị công khai theo thiết kế của app chạy trên trình duyệt.
-- Dữ liệu được bảo vệ bằng Row Level Security: chỉ thành viên đã được duyệt của cửa hàng mới đọc và ghi được.
-- Không có khóa bí mật nào (service_role, mật khẩu, token) trong repo.
+- Không có khóa bí mật nào (service_role, token, mật khẩu thật) trong repo. Tài khoản demo công khai chỉ chứa dữ liệu mẫu.
 
 ## Hướng phát triển tiếp theo
 
@@ -161,4 +161,4 @@ dart run tool/serve_web.dart        # chạy thử tại http://localhost:8080
 
 **Roadmap:** configurable terminology per business type, other currencies and languages, selling by weight (kg, fractional quantities), and a Zalo order-taking bot.
 
-**Demo:** https://bakery-erp-test.netlify.app (free tier – may need a few minutes to wake up).
+**Demo:** https://bakery-erp-test.netlify.app (free tier – may need a few minutes to wake up). Demo account: demo@example.com / Demo2026! (sample data; may be edited – restored periodically).
