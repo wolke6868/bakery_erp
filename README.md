@@ -11,9 +11,9 @@ Thực hiện: 10/2026 – 12/2026 · Tác giả: VanVo
 
 ## Ảnh chụp màn hình
 
-| Đơn hàng | Đợt sản xuất | Giao hàng |
+| Đơn hàng | Danh sách đợt | Giao hàng |
 |---|---|---|
-| ![Đơn hàng](docs/screenshots/orders.png) | ![Đợt](docs/screenshots/batch.png) | ![Giao hàng](docs/screenshots/delivery.png) |
+| ![Đơn hàng](docs/screenshots/orders.png) | ![Danh sách đợt](docs/screenshots/batch.png) | ![Giao hàng](docs/screenshots/delivery.png) |
 | **Đi chợ** | **Lời / lỗ** | **Báo cáo tháng** |
 | ![Đi chợ](docs/screenshots/shopping.png) | ![Lời lỗ](docs/screenshots/profit.png) | ![Báo cáo](docs/screenshots/report.png) |
 
