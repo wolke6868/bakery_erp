@@ -1,14 +1,27 @@
+[![CI](https://github.com/wolke6868/bakery_erp/actions/workflows/ci.yml/badge.svg)](https://github.com/wolke6868/bakery_erp/actions/workflows/ci.yml)
+
 # Bakery ERP
 
-**Hệ thống quản lý đơn đặt trước và sản xuất theo đợt: gom đơn, tính nguyên liệu theo công thức, ghi chi phí đi chợ, theo dõi giao hàng – thu tiền và lời/lỗ thực tế.** Nhiều cửa hàng, nhiều nhân viên, dùng được khi mất mạng.
+**Hệ thống quản lý đơn đặt trước và sản xuất theo đợt: gom đơn, tính nguyên liệu theo công thức, ghi chi phí đi chợ, theo dõi giao hàng – thu tiền và lời / lỗ thực tế.** Nhiều cửa hàng, nhiều nhân viên, dùng được khi mất mạng.
 
 Thực hiện: 2026 · Tác giả: VanVo
 
 > Demo: https://bakery-erp-test.netlify.app (gói miễn phí, có thể cần vài phút để khởi động lại)
+> Tài khoản dùng thử: (sẽ bổ sung)
+
+## Vai trò của tôi
+
+- Viết đặc tả và quy tắc nghiệp vụ.
+- Thiết kế database (21 bảng) và chính sách bảo mật Row Level Security (RLS).
+- Ra các quyết định kiến trúc.
+- Chia việc thành từng bước nhỏ và giao cho Claude Code viết code. Đặc tả và quyết định nằm trong [CLAUDE.md](CLAUDE.md) và [docs/database.md](docs/database.md).
+- Kiểm thử trên thiết bị thật (Android, iPad), nhiều máy cùng lúc và khi mất mạng.
+
+**Số liệu:** 21 bảng · 10 file migration · 281 test tự động · 44 commit · khoảng 10 tuần (12/10 – 22/12/2026).
 
 ## Bài toán
 
-Các cơ sở này không bán hàng có sẵn, mà làm theo đơn đặt trước, và thường làm cả loạt một lần. Quy trình chung:
+Nhiều cơ sở làm đồ ăn không bán hàng có sẵn mà làm theo đơn đặt trước, sản xuất cả loạt một lần. Quy trình chung:
 
 1. Nhận đơn đặt trước từ nhiều khách.
 2. Gom đơn thành **đợt sản xuất**.
@@ -66,7 +79,7 @@ Trong README dùng từ chung "sản phẩm" và "đợt sản xuất". Giao di�
 - Gửi tổng kết đợt và báo cáo tháng dạng chữ vào nhóm Zalo qua menu chia sẻ của máy.
 
 **Nhiều cửa hàng và nhân viên**
-- Mỗi người một tài khoản, thuộc được nhiều cửa hàng.
+- Mỗi người một tài khoản, có thể thuộc nhiều cửa hàng.
 - Nhân viên nhập mã cửa hàng để xin vào, chủ quán duyệt. Người bị cho nghỉ mất quyền ngay.
 
 ## Ảnh chụp màn hình
@@ -103,6 +116,14 @@ App đọc và ghi vào cơ sở dữ liệu trên máy nên chạy bình thư�
 - Xử lý lỗi bộ gõ tiếng Việt (Unikey, EVKey, Telex) trên Flutter Web khi nhập số và tiền.
 - Bộ tính giá vốn, lời / lỗ, chia chi phí và chia tiền phiếu đi chợ là hàm thuần có unit test. Hiện có **281 test** đạt.
 
+## Quyết định kỹ thuật
+
+- **PWA thay vì app native:** nhân viên dùng lẫn Android và iPhone, không có máy Mac để build iOS, và PWA cập nhật tức thì mà không cần qua cửa hàng ứng dụng.
+- **Làm bản thử offline trước khi xây app:** đây là rủi ro lớn nhất của dự án. Bản thử phát hiện sớm Flutter Web không tự cache để mở lại khi mất mạng, nên dự án tự sinh service worker riêng để mở lại app khi mất mạng.
+- **Offline-first với PowerSync:** mọi thao tác ghi vào cơ sở dữ liệu trên máy rồi mới đồng bộ, nên dùng được ở nơi sóng yếu. Xung đột xử lý theo quy tắc "bản ghi sau cùng thắng" vì đơn giản và đủ dùng cho tiệm nhỏ.
+- **Ô số chỉ định dạng khi rời ô:** định dạng tự động lúc đang gõ xung đột với bộ gõ tiếng Việt (Unikey, EVKey) và làm lặp số, ví dụ "335.000". Nên chỉ chèn dấu chấm khi người dùng rời ô.
+- **Không lưu số liệu tính được:** tổng tiền đơn, trạng thái thanh toán, còn thiếu, lời / lỗ đều tự tính từ dữ liệu gốc. Nhờ đó không bao giờ bị lệch giữa các máy và sửa một đơn không để lại số cũ.
+
 ## Bảo mật
 
 - Publishable key và các URL trong [app_config.dart](lib/core/config/app_config.dart) là giá trị công khai theo thiết kế của app chạy trên trình duyệt.
@@ -116,13 +137,9 @@ App đọc và ghi vào cơ sở dữ liệu trên máy nên chạy bình thư�
 - Bán theo cân (kg, lạng) với số lượng lẻ.
 - Bot nhận đơn từ tin nhắn Zalo.
 
-## Cách làm dự án
-
-Tôi làm vai trò product owner, phân tích nghiệp vụ và quản lý dự án. Code được viết bằng Claude Code theo từng bước nhỏ, mỗi bước có kiểm thử. Đặc tả và các quyết định nghiệp vụ nằm trong [CLAUDE.md](CLAUDE.md) và [docs/database.md](docs/database.md).
-
 ## Chạy trên máy
 
-Cần Flutter SDK. Để chạy với dự án Supabase / PowerSync của riêng bạn: tạo dự án, chạy các file trong [supabase/migrations/](supabase/migrations/), triển khai [powersync/sync-streams.yaml](powersync/sync-streams.yaml), rồi điền URL và key vào `lib/core/config/app_config.dart`.
+Cần Flutter SDK. Để chạy với dự án Supabase / PowerSync của riêng bạn: tạo dự án, chạy các file trong [supabase/migrations/](supabase/migrations/), triển khai [powersync/sync-streams.yaml](powersync/sync-streams.yaml), rồi thay các giá trị trong [app_config.dart](lib/core/config/app_config.dart) bằng của dự án bạn.
 
 ```bash
 flutter pub get
@@ -149,6 +166,10 @@ dart run tool/serve_web.dart        # chạy thử tại http://localhost:8080
 
 **Not done yet:** configurable terminology per business type, other currencies / languages, selling by weight (kg, fractional quantities), and a Zalo order-taking bot.
 
-**How it was built:** I acted as product owner, business analyst and project manager; the code was written with Claude Code in small, tested steps. Specs and business decisions live in [CLAUDE.md](CLAUDE.md) and [docs/database.md](docs/database.md).
+**My role:** I wrote the specs and business rules, designed the database (21 tables) and the RLS security policy, made the architecture decisions, split the work into small steps for Claude Code to implement, and tested on real devices (Android, iPad, several devices at once, offline). Specs and decisions live in [CLAUDE.md](CLAUDE.md) and [docs/database.md](docs/database.md).
+
+**Numbers:** 21 tables · 10 migrations · 281 automated tests · 44 commits · about 10 weeks (12 Oct – 22 Dec 2026).
+
+**Key decisions:** PWA instead of native apps (mixed Android/iPhone staff, no Mac, instant updates); an offline prototype built first as the biggest risk; offline-first sync with "last write wins"; number fields formatted only on blur to avoid Vietnamese IME bugs; no stored derived values (totals and payment status are computed).
 
 **Demo:** https://bakery-erp-test.netlify.app (free tier – may need a few minutes to wake up).
